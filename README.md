@@ -50,6 +50,51 @@ local 프로필은 `localhost:13309`의 `nirvana_media` 스키마에 접속합�
 - JPA `ddl-auto`는 `validate`입니다. 테이블은 DDL로 만들고 애플리케이션이 생성하지 않습니다.
 - DDL 컬럼이 camelCase라 Entity 필드 이름이 그대로 컬럼 이름이 됩니다(`PhysicalNamingStrategyStandardImpl`).
 
+### 로컬 S3 (LocalStack)
+
+local 프로필은 실제 S3 대신 `http://localhost:4566`의 LocalStack에 접속합니다. 코드는 실제 S3와 같고(AWS SDK v2) 주소만 다릅니다.
+접속 키 `test`/`test`는 LocalStack이 받는 로컬 기본값이며 비밀값이 아닙니다.
+
+1. LocalStack 컨테이너를 실행합니다.
+
+   ```bash
+   docker run -d --name media-localstack -p 4566:4566 \
+     -e SERVICES=s3 \
+     -e S3_SKIP_SIGNATURE_VALIDATION=0 \
+     localstack/localstack:4.14.0
+   ```
+
+   - `S3_SKIP_SIGNATURE_VALIDATION=0`: 실제 S3처럼 서명을 검사합니다. 업로드 URL에 서명한 형식·크기와 다르게 올리면 403으로 거절됩니다.
+   - 이미지 태그는 계정 토큰 없이 시작되는 것을 확인한 `4.14.0`으로 고정합니다. 최신 버전(`latest` 등)은 LocalStack 계정 토큰을 요구할 수 있습니다.
+   - 컨테이너를 지우면 버킷과 파일도 사라집니다. 다시 만들면 2번부터 합니다.
+
+2. 버킷을 만듭니다. 컨테이너 안의 `awslocal`을 쓰므로 AWS CLI를 따로 설치하지 않아도 됩니다.
+
+   ```bash
+   docker exec media-localstack awslocal s3 mb s3://nirvana-media --region ap-northeast-2
+   docker exec media-localstack awslocal s3 ls
+   ```
+
+3. (선택) 업로드 URL로 직접 올려 봅니다. `<upload-url>`은 앱이 발급한 Presigned PUT URL입니다. 발급할 때 정한 Content-Type과 파일 크기가 같아야 합니다.
+
+   ```bash
+   curl -X PUT -H "Content-Type: image/png" --data-binary @sample.png "<upload-url>"
+   docker exec media-localstack awslocal s3 ls s3://nirvana-media --recursive
+   ```
+
+| 설정 키 | 의미 | local 값 | 그 밖의 프로필 |
+| --- | --- | --- | --- |
+| `media.s3.bucket` | 버킷 이름 | `nirvana-media` | 환경변수 `MEDIA_S3_BUCKET` (필수) |
+| `media.s3.region` | 리전 | `ap-northeast-2` | 환경변수 `AWS_REGION`, 기본 `ap-northeast-2` |
+| `media.s3.endpoint` | S3 주소 | `http://localhost:4566` | 비움 → 실제 AWS S3 |
+| `media.s3.path-style-access` | 버킷 이름을 주소 경로에 넣기 | `true` | `false` |
+| `media.s3.access-key`, `secret-key` | 고정 접속 키 | `test` / `test` | 비움 → AWS 기본 자격 증명 체인(IAM Role 등) |
+| `media.s3.presign-duration` | 업로드 URL 유효기간 (MED-NFR-02) | `10m` | `10m` |
+
+- local의 버킷 이름과 주소는 환경변수 `MEDIA_S3_BUCKET`, `MEDIA_S3_ENDPOINT`로 바꿀 수 있습니다.
+- 실제 S3로 옮길 때는 코드를 바꾸지 않고 `endpoint`, `path-style-access`, 접속 키를 비우고 버킷 이름만 넣습니다. 접속 키는 저장소에 커밋하지 않습니다.
+- 실제 S3는 LocalStack과 달리 버킷 공개 차단·CORS·IAM 권한 설정이 필요합니다. 붙일 때 업로드 흐름을 한 번 더 확인합니다. (MED-NFR-01)
+
 ### Config Server 사용
 
 - `SPRING_PROFILES_ACTIVE=config-server`로 설정합니다.
@@ -133,6 +178,13 @@ com.nirvana.media
 - ADMIN만 부를 수 있는 API는 컨트롤러나 메서드에 `@AdminOnly`를 붙입니다. ADMIN이 아니면 Service 호출 전에 403 `FORBIDDEN`입니다.
 - 업로드한 사람(`createdBy`)에는 요청 본문의 값이 아니라 `Requester`의 UUID를 넘깁니다. (MED-UPL-05)
 - local 프로필의 Swagger UI에서는 Authorize 버튼으로 두 헤더를 넣고 호출합니다.
+
+### 파일 저장소 (`global/storage`)
+
+- 파일 저장소(S3) 연동은 `MediaStorage` 인터페이스로 씁니다. 구현은 `S3MediaStorage` 하나이고, 로컬(LocalStack)과 운영(실제 S3)은 설정만 다릅니다.
+- `createUploadUrl(storageKey, contentType, contentLength)`: Presigned PUT URL과 만료 시각을 돌려줍니다. Content-Type과 크기를 서명에 넣어 다르게 올리면 저장소가 403으로 거절합니다. (MED-UPL-01, MED-NFR-02)
+- `findObject(storageKey)`: 올라온 파일의 크기·Content-Type을 읽습니다. 파일이 없으면 `Optional.empty()`입니다. (MED-UPL-06)
+- `deleteObject(storageKey)`: 파일을 지웁니다. 이미 없어도 오류가 아닙니다. (MED-DEL-02, MED-DEL-03)
 
 ## 개발 규칙
 
