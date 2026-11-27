@@ -50,6 +50,15 @@ management:
     health:
       show-details: always
 
+# LocalStack S3. 키 test/test는 LocalStack이 받는 로컬 기본값이며 비밀값이 아니다. (README "로컬 S3 (LocalStack)")
+media:
+  s3:
+    bucket: ${MEDIA_S3_BUCKET:nirvana-media}
+    endpoint: ${MEDIA_S3_ENDPOINT:http://localhost:4566}
+    path-style-access: true  # http://localhost:4566/{bucket}/{key} 형식. 버킷 이름을 호스트에 넣지 않는다.
+    access-key: test
+    secret-key: test
+
 springdoc:
   api-docs:
     enabled: true
