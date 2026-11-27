@@ -2,10 +2,13 @@ package com.nirvana.media.domain.media.entity;
 
 import java.util.UUID;
 
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 import com.nirvana.media.global.entity.BaseAuditEntity;
+import com.nirvana.media.global.exception.BusinessException;
+import com.nirvana.media.global.exception.ErrorCode;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -21,8 +24,10 @@ import lombok.NoArgsConstructor;
 
 // 파일 자체의 메타데이터. 어디에 어떤 순서로 붙었는지는 각 도메인의 연결 테이블이 가진다.
 // createdAt, updatedAt은 BaseTimeEntity가, createdBy, updatedBy는 이 Entity가 BaseAuditEntity에 넘겨 채운다.
+// @DynamicUpdate: 바뀐 컬럼만 UPDATE한다. 붙음(status)과 빠짐(deleted) 이벤트가 동시에 와도 서로의 값을 덮어쓰지 않는다.
 @Getter
 @Entity
+@DynamicUpdate
 @Table(name = "media")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Media extends BaseAuditEntity {
@@ -84,5 +89,46 @@ public class Media extends BaseAuditEntity {
 	public static Media create(UUID uuid, MediaType mediaType, String mimeType, String originalFileName,
 		String mediaUrl, String storageKey, long fileSize, UUID uploaderUuid) {
 		return new Media(uuid, mediaType, mimeType, originalFileName, mediaUrl, storageKey, fileSize, uploaderUuid);
+	}
+
+	// 업로드 완료를 확인한 파일을 UPLOADING에서 TEMP로 바꾼다. (MED-UPL-06, 상태 흐름 ②)
+	// S3 존재·크기·형식 검증은 부르는 쪽이 먼저 끝낸다. 삭제 표시된 파일은 없는 것으로 본다(MED-GET-02).
+	public void completeUpload(UUID uploaderUuid) {
+		if (deleted) {
+			throw new BusinessException(ErrorCode.MEDIA_NOT_FOUND);
+		}
+		if (status != MediaStatus.UPLOADING) {
+			throw new BusinessException(ErrorCode.MEDIA_ALREADY_UPLOADED);
+		}
+		this.status = MediaStatus.TEMP;
+		recordModifier(uploaderUuid);
+	}
+
+	// MediaAttached를 받아 TEMP 파일을 ATTACHED로 바꾼다. (MED-ATT-01, 상태 흐름 ③)
+	// 이미 ATTACHED면 그대로 둔다: 같은 이벤트를 두 번 받아도 결과가 같아야 한다(MED-ATT-03).
+	// 빠짐 처리 뒤(ATTACHED, deleted) 다시 온 이벤트도 이 경우라서 삭제 확인보다 먼저 본다.
+	// 삭제된 파일과 업로드가 끝나지 않은 파일은 붙이지 않는다(5장 삭제 정책, MED-UPL-06).
+	public void attach(UUID actorUuid) {
+		if (status == MediaStatus.ATTACHED) {
+			return;
+		}
+		if (deleted) {
+			throw new BusinessException(ErrorCode.MEDIA_NOT_FOUND);
+		}
+		if (status != MediaStatus.TEMP) {
+			throw new BusinessException(ErrorCode.MEDIA_NOT_UPLOADED);
+		}
+		this.status = MediaStatus.ATTACHED;
+		recordModifier(actorUuid);
+	}
+
+	// 행을 지우지 않고 삭제 표시만 한다. 상태(status)는 바꾸지 않는다. (MED-DEL-01, MED-DEL-05, 상태 흐름 ⑤)
+	// 삭제 시각은 updatedAt으로 남는다. 이미 삭제된 파일은 그대로 두어 같은 결과로 끝난다(MED-DEL-01, MED-ATT-03).
+	public void markDeleted(UUID actorUuid) {
+		if (deleted) {
+			return;
+		}
+		this.deleted = true;
+		recordModifier(actorUuid);
 	}
 }

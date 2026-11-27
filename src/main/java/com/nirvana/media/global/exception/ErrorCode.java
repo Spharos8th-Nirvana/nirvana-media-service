@@ -16,7 +16,12 @@ public enum ErrorCode {
 	FORBIDDEN(HttpStatus.FORBIDDEN, "접근 권한이 없습니다."),
 	NOT_FOUND(HttpStatus.NOT_FOUND, "요청한 주소를 찾을 수 없습니다."),
 	METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "허용하지 않는 메서드입니다."),
-	INTERNAL_SERVER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 내부 오류가 발생했습니다.");
+	INTERNAL_SERVER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 내부 오류가 발생했습니다."),
+
+	// 미디어 (MED-NFR-05)
+	MEDIA_NOT_FOUND(HttpStatus.NOT_FOUND, "파일을 찾을 수 없습니다."),
+	MEDIA_NOT_UPLOADED(HttpStatus.CONFLICT, "업로드가 완료되지 않은 파일입니다."),
+	MEDIA_ALREADY_UPLOADED(HttpStatus.CONFLICT, "이미 업로드가 완료된 파일입니다.");
 
 	private final HttpStatus status;
 	private final String message;
