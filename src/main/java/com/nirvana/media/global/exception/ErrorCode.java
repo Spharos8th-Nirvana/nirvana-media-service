@@ -20,6 +20,7 @@ public enum ErrorCode {
 
 	// 미디어 (MED-NFR-05)
 	MEDIA_NOT_FOUND(HttpStatus.NOT_FOUND, "파일을 찾을 수 없습니다."),
+	MEDIA_TYPE_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "허용하지 않는 파일 형식입니다."),
 	MEDIA_NOT_UPLOADED(HttpStatus.CONFLICT, "업로드가 완료되지 않은 파일입니다."),
 	MEDIA_ALREADY_UPLOADED(HttpStatus.CONFLICT, "이미 업로드가 완료된 파일입니다.");
 
