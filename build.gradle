@@ -20,6 +20,7 @@ dependencies {
     // BOM (Bill of Materials) - 의존성 버전 일괄 관리
     implementation platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES)
     implementation platform('org.springframework.cloud:spring-cloud-dependencies:2025.1.4')
+    implementation platform('software.amazon.awssdk:bom:2.59.0')
     compileOnly platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES)
     annotationProcessor platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES)
     // =========================================================================
@@ -39,6 +40,9 @@ dependencies {
     // 데이터베이스 - JPA, MySQL
     implementation 'org.springframework.boot:spring-boot-starter-data-jpa'   // JPA(Hibernate)로 DB 테이블과 객체 연결
     runtimeOnly 'com.mysql:mysql-connector-j'                                // MySQL 접속 드라이버 (실행할 때만 필요)
+    // =========================================================================
+    // 파일 저장소 - AWS SDK v2 S3 (로컬은 LocalStack, 운영은 실제 S3. MED-NFR-01, MED-NFR-02)
+    implementation 'software.amazon.awssdk:s3'                               // S3Client, S3Presigner (Presigned PUT URL, 조회, 삭제)
     // =========================================================================
     // 반복 코드 줄이기 - Lombok
     compileOnly 'org.projectlombok:lombok'                                   // 컴파일할 때 Lombok 애너테이션 사용
