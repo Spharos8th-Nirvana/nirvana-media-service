@@ -186,6 +186,24 @@ com.nirvana.media
 - `findObject(storageKey)`: 올라온 파일의 크기·Content-Type을 읽습니다. 파일이 없으면 `Optional.empty()`입니다. (MED-UPL-06)
 - `deleteObject(storageKey)`: 파일을 지웁니다. 이미 없어도 오류가 아닙니다. (MED-DEL-02, MED-DEL-03)
 
+## API
+
+| 메서드 | 경로 | 권한 | 성공 | 요구사항 |
+| --- | --- | --- | --- | --- |
+| `POST` | `/api/v1/media/upload-urls` | USER, OPERATOR | 201 | MED-UPL-01 ~ MED-UPL-05 |
+
+### 업로드 URL 발급
+
+- 요청: `files` 1~10개. 파일마다 `mimeType`(`image/jpeg`, `image/png`, `image/webp`), `originalFileName`(255자 이하), `fileSize`(1바이트 ~ 10MB).
+- 파일마다 `media` 행을 `UPLOADING`으로 만들고 업로드 URL을 발급합니다. 응답은 요청 순서대로 `mediaUuid`, `mediaUrl`, `uploadUrl`, `expiresAt`입니다.
+- 저장 경로는 `media/{uuid}.{jpg|png|webp}`, `mediaUrl`은 `media.cdn-base-url` + 저장 경로입니다. 원래 파일명은 주소에 넣지 않습니다.
+- 클라이언트는 `expiresAt` 전에 `uploadUrl`로 발급 요청과 같은 Content-Type·크기의 파일을 PUT 합니다. 다르면 저장소가 403으로 거절합니다.
+- 오류: 입력값 검증 실패 400 `VALIDATION_FAILED`(+`details`), 인증 헤더 없음 401 `UNAUTHORIZED`, ADMIN 403 `FORBIDDEN`.
+
+| 설정 키 | 의미 | 기본값 |
+| --- | --- | --- |
+| `media.cdn-base-url` | 공개 이미지 주소의 앞부분(끝의 `/` 포함). 환경변수 `MEDIA_CDN_BASE_URL` | `https://cdn.nirvana.com/` |
+
 ## 개발 규칙
 
 개발과 기여 방법은 [CONTRIBUTING.md](CONTRIBUTING.md)를 참고하세요.
