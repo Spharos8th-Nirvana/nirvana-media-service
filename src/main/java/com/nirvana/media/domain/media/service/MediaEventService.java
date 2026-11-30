@@ -1,0 +1,70 @@
+package com.nirvana.media.domain.media.service;
+
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.nirvana.media.domain.media.entity.Media;
+import com.nirvana.media.domain.media.event.MediaLifecycleEvent;
+import com.nirvana.media.domain.media.repository.MediaRepository;
+import com.nirvana.media.global.exception.BusinessException;
+import com.nirvana.media.global.exception.ErrorCode;
+import com.nirvana.media.global.kafka.ProcessedEvent;
+import com.nirvana.media.global.kafka.ProcessedEventRepository;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+
+// 도메인 서비스가 보낸 media-lifecycle 이벤트로 파일 상태를 바꾼다. (MED-INT-02)
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class MediaEventService {
+
+	private final MediaRepository mediaRepository;
+	private final ProcessedEventRepository processedEventRepository;
+
+	// 이미 처리한 eventId면 끝낸다 → 처리 기록 → 파일마다 TEMP에서 ATTACHED로. (MED-ATT-01, MED-ATT-03)
+	// 처리 기록을 먼저 flush해 같은 eventId가 동시에 오면 늦은 쪽이 파일을 건드리기 전에 키 중복으로 실패하게 한다.
+	@Transactional
+	public void attach(MediaLifecycleEvent event) {
+		if (processedEventRepository.existsById(event.eventId())) {
+			log.info("Skipping already processed media lifecycle event. eventId={}", event.eventId());
+			return;
+		}
+		processedEventRepository.saveAndFlush(ProcessedEvent.of(event.eventId(), event.eventType()));
+
+		Map<UUID, Media> mediaByUuid = getMediaByUuid(event);
+		event.mediaUuids().stream()
+			.distinct()
+			.forEach(mediaUuid -> attachMedia(event, mediaUuid, mediaByUuid.get(mediaUuid)));
+	}
+
+	// 붙일 수 없는 파일은 오류를 기록하고 건너뛴다. 다른 파일은 계속 붙인다. (MED-ATT-02)
+	private void attachMedia(MediaLifecycleEvent event, UUID mediaUuid, Media media) {
+		if (media == null) {
+			logAttachFailure(event, mediaUuid, ErrorCode.MEDIA_NOT_FOUND);
+			return;
+		}
+		try {
+			media.attach(event.actorUuid());
+		} catch (BusinessException exception) {
+			logAttachFailure(event, mediaUuid, exception.getErrorCode());
+		}
+	}
+
+	// 다건 조회: 이벤트에 든 파일을 한 번의 쿼리로 읽는다. 붙음 처리에서 쓴다.
+	private Map<UUID, Media> getMediaByUuid(MediaLifecycleEvent event) {
+		return mediaRepository.findAllByUuidIn(event.mediaUuids()).stream()
+			.collect(Collectors.toMap(Media::getUuid, Function.identity()));
+	}
+
+	private static void logAttachFailure(MediaLifecycleEvent event, UUID mediaUuid, ErrorCode reason) {
+		log.error("Failed to attach media. eventId={} mediaUuid={} reason={}", event.eventId(), mediaUuid,
+			reason.getCode());
+	}
+}
