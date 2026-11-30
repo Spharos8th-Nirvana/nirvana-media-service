@@ -206,6 +206,8 @@ com.nirvana.media
 | --- | --- | --- |
 | `media.cdn-base-url` | 공개 이미지 주소의 앞부분(끝의 `/` 포함). 환경변수 `MEDIA_CDN_BASE_URL` | `https://cdn.nirvana.com/` |
 
+- local 프로필은 CDN이 없어 LocalStack 버킷 주소(`http://localhost:4566/nirvana-media/`)를 씁니다. 발급받은 `mediaUrl`로 올린 이미지를 브라우저에서 바로 열 수 있습니다.
+
 ### 업로드 완료 확인
 
 - `uploadUrl`로 PUT 한 뒤 호출합니다. 요청 본문은 없습니다.
