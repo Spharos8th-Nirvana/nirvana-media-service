@@ -58,6 +58,8 @@ management:
 
 # LocalStack S3. 키 test/test는 LocalStack이 받는 로컬 기본값이며 비밀값이 아니다. (README "로컬 S3 (LocalStack)")
 media:
+  # 로컬에는 CDN이 없어 LocalStack 버킷 주소로 이미지를 바로 연다. mediaUrl = 이 값 + storageKey
+  cdn-base-url: ${MEDIA_CDN_BASE_URL:http://localhost:4566/nirvana-media/}
   s3:
     bucket: ${MEDIA_S3_BUCKET:nirvana-media}
     endpoint: ${MEDIA_S3_ENDPOINT:http://localhost:4566}
