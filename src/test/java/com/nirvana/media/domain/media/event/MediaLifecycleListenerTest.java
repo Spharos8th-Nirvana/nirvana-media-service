@@ -1,0 +1,137 @@
+package com.nirvana.media.domain.media.event;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.dao.CannotAcquireLockException;
+import org.springframework.dao.DataIntegrityViolationException;
+
+import com.nirvana.media.domain.media.service.MediaEventService;
+
+import tools.jackson.databind.json.JsonMapper;
+
+class MediaLifecycleListenerTest {
+
+	private static final String EVENT_ID = "0b6f7a3e-2c1d-4e5f-8a9b-1c2d3e4f5a6b";
+	private static final String MEDIA_UUID = "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d";
+	private static final String OWNER_UUID = "11111111-2222-4333-8444-555555555555";
+	private static final String ACTOR_UUID = "66666666-7777-4888-9999-000000000000";
+
+	private MediaEventService mediaEventService;
+	private MediaLifecycleListener listener;
+
+	@BeforeEach
+	void setUp() {
+		mediaEventService = mock(MediaEventService.class);
+		listener = new MediaLifecycleListener(JsonMapper.builder().build(), mediaEventService);
+	}
+
+	private static ConsumerRecord<String, String> record(String value) {
+		return new ConsumerRecord<>("media-lifecycle", 0, 7L, "POST:" + OWNER_UUID, value);
+	}
+
+	private static String json(String eventType, String mediaUuids, String actorUuid) {
+		return """
+			{"eventId":"%s","eventType":"%s","mediaUuids":%s,"ownerType":"POST","ownerUuid":"%s",
+			"actorUuid":%s,"occurredAt":"2026-11-30T12:00:00Z"}
+			""".formatted(EVENT_ID, eventType, mediaUuids, OWNER_UUID, actorUuid);
+	}
+
+	private static String validJson() {
+		return json("MediaAttached", "[\"" + MEDIA_UUID + "\"]", "\"" + ACTOR_UUID + "\"");
+	}
+
+	@Test
+	void MediaAttached를_받으면_계약대로_읽어_붙음_처리로_넘긴다() {
+		listener.receive(record(validJson()));
+
+		ArgumentCaptor<MediaLifecycleEvent> captor = ArgumentCaptor.forClass(MediaLifecycleEvent.class);
+		verify(mediaEventService).attach(captor.capture());
+		MediaLifecycleEvent event = captor.getValue();
+		assertThat(event.eventId()).isEqualTo(UUID.fromString(EVENT_ID));
+		assertThat(event.mediaUuids()).containsExactly(UUID.fromString(MEDIA_UUID));
+		assertThat(event.ownerType()).isEqualTo("POST");
+		assertThat(event.ownerUuid()).isEqualTo(UUID.fromString(OWNER_UUID));
+		assertThat(event.actorUuid()).isEqualTo(UUID.fromString(ACTOR_UUID));
+		assertThat(event.occurredAt()).isEqualTo(Instant.parse("2026-11-30T12:00:00Z"));
+	}
+
+	@Test
+	void 모르는_필드가_더_있어도_처리한다() {
+		listener.receive(record(validJson().replace("{", "{\"schemaVersion\":1,")));
+
+		verify(mediaEventService).attach(any());
+	}
+
+	@Test
+	void 깨진_JSON은_버린다() {
+		listener.receive(record("{not json"));
+
+		verifyNoInteractions(mediaEventService);
+	}
+
+	@Test
+	void 값이_없는_메시지는_버린다() {
+		listener.receive(record(null));
+
+		verifyNoInteractions(mediaEventService);
+	}
+
+	@Test
+	void UUID_형식이_틀리면_버린다() {
+		listener.receive(record(json("MediaAttached", "[\"not-a-uuid\"]", "\"" + ACTOR_UUID + "\"")));
+
+		verifyNoInteractions(mediaEventService);
+	}
+
+	@Test
+	void 필수값이_없으면_버린다() {
+		List<String> invalid = List.of(
+			json("MediaAttached", "[]", "\"" + ACTOR_UUID + "\""),
+			json("MediaAttached", "[null]", "\"" + ACTOR_UUID + "\""),
+			json("MediaAttached", "[\"" + MEDIA_UUID + "\"]", "null"),
+			validJson().replace("\"eventId\":\"" + EVENT_ID + "\",", ""),
+			validJson().replace("\"occurredAt\":\"2026-11-30T12:00:00Z\"", "\"occurredAt\":null"));
+
+		invalid.forEach(value -> listener.receive(record(value)));
+
+		verifyNoInteractions(mediaEventService);
+	}
+
+	@Test
+	void MediaAttached가_아닌_이벤트는_무시한다() {
+		listener.receive(record(json("MediaDetached", "[\"" + MEDIA_UUID + "\"]", "\"" + ACTOR_UUID + "\"")));
+
+		verifyNoInteractions(mediaEventService);
+	}
+
+	@Test
+	void 같은_이벤트가_동시에_처리되어_키가_겹치면_조용히_끝낸다() {
+		doThrow(new DataIntegrityViolationException("duplicate")).when(mediaEventService).attach(any());
+
+		listener.receive(record(validJson()));
+
+		verify(mediaEventService).attach(any());
+	}
+
+	@Test
+	void 예상하지_못한_예외는_던져서_재시도에_맡긴다() {
+		doThrow(new CannotAcquireLockException("db down")).when(mediaEventService).attach(any());
+
+		assertThatThrownBy(() -> listener.receive(record(validJson())))
+			.isInstanceOf(CannotAcquireLockException.class);
+	}
+}
