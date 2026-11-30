@@ -57,7 +57,7 @@ public class MediaController {
 	@Operation(summary = "업로드 완료 확인",
 		description = "업로드 URL로 S3에 올린 뒤 호출한다. 저장소에 파일이 있는지, 발급 요청과 형식·크기가 같은지 확인하고 "
 			+ "파일 상태를 UPLOADING에서 TEMP로 바꾼다. TEMP가 되어야 글·사찰 등에 붙일 수 있다. "
-			+ "없거나 삭제된 파일 404, 남이 올린 파일 403 MEDIA_NOT_OWNED, 이미 완료된 파일 409 MEDIA_ALREADY_UPLOADED, "
+			+ "없거나 삭제된 파일 404, 남이 올린 파일 403 MEDIA_NOT_OWNED, 이미 완료된 파일은 다시 확인하지 않고 200(현재 상태), "
 			+ "아직 올리지 않은 파일 409 MEDIA_NOT_UPLOADED, 형식이 다르면 400 MEDIA_TYPE_NOT_ALLOWED, "
 			+ "크기가 다르면 400 MEDIA_SIZE_MISMATCH. 실패해도 파일 상태는 그대로다. "
 			+ "USER, OPERATOR만 호출 가능, 아니면 403. 인증 헤더가 없거나 틀리면 401. (MED-UPL-03, MED-UPL-06, MED-NFR-02)")

@@ -92,13 +92,17 @@ public class Media extends BaseAuditEntity {
 		return new Media(uuid, mediaType, mimeType, originalFileName, mediaUrl, storageKey, fileSize, uploaderUuid);
 	}
 
-	// 업로드 완료 확인을 시작하기 전에, 요청자가 올린 파일이고 아직 업로드 중인지 확인한다. (MED-UPL-06)
-	// 저장소(S3) 확인 전에 불러 남의 파일이나 이미 끝난 파일에는 S3 요청을 보내지 않는다.
+	// 업로드 완료 확인을 시작하기 전에, 요청자가 올린 파일인지 확인한다. (MED-UPL-06)
+	// 저장소(S3) 확인 전에 불러 남의 파일에는 S3 요청을 보내지 않는다.
 	public void validateCompletableBy(UUID requesterUuid) {
 		if (!Objects.equals(getCreatedBy(), requesterUuid)) {
 			throw new BusinessException(ErrorCode.MEDIA_NOT_OWNED);
 		}
-		validateUploading();
+	}
+
+	// 업로드 완료 확인을 이미 통과한 파일(TEMP, ATTACHED)인지 본다.
+	public boolean isUploadCompleted() {
+		return status != MediaStatus.UPLOADING;
 	}
 
 	// 저장소에 실제로 올라온 파일이 발급 요청과 같은 형식·크기인지 확인한다. (MED-UPL-03, MED-NFR-02)
@@ -114,19 +118,16 @@ public class Media extends BaseAuditEntity {
 
 	// 업로드 완료를 확인한 파일을 UPLOADING에서 TEMP로 바꾼다. (MED-UPL-06, 상태 흐름 ②)
 	// S3 존재·크기·형식 검증은 부르는 쪽이 먼저 끝낸다. 삭제 표시된 파일은 없는 것으로 본다(MED-GET-02).
+	// 이미 완료된 파일이면 그대로 둔다: 응답을 못 받은 클라이언트가 다시 보내도 같은 결과여야 한다.
 	public void completeUpload(UUID uploaderUuid) {
 		if (deleted) {
 			throw new BusinessException(ErrorCode.MEDIA_NOT_FOUND);
 		}
-		validateUploading();
+		if (isUploadCompleted()) {
+			return;
+		}
 		this.status = MediaStatus.TEMP;
 		recordModifier(uploaderUuid);
-	}
-
-	private void validateUploading() {
-		if (status != MediaStatus.UPLOADING) {
-			throw new BusinessException(ErrorCode.MEDIA_ALREADY_UPLOADED);
-		}
 	}
 
 	// MediaAttached를 받아 TEMP 파일을 ATTACHED로 바꾼다. (MED-ATT-01, 상태 흐름 ③)

@@ -213,12 +213,12 @@ com.nirvana.media
 - 확인 순서와 오류
   1. 없거나 삭제된 파일: 404 `MEDIA_NOT_FOUND`
   2. 남이 올린 파일: 403 `MEDIA_NOT_OWNED`
-  3. 이미 완료된 파일(`UPLOADING`이 아님): 409 `MEDIA_ALREADY_UPLOADED`
+  3. 이미 완료된 파일(`TEMP`·`ATTACHED`): S3를 다시 보지 않고 200과 현재 상태. 응답을 못 받아 다시 보내도 같은 결과입니다
   4. 저장소에 파일이 없음: 409 `MEDIA_NOT_UPLOADED`
   5. 형식이 다름: 400 `MEDIA_TYPE_NOT_ALLOWED`, 크기가 다름: 400 `MEDIA_SIZE_MISMATCH`
 - 그 밖에 인증 헤더 없음 401 `UNAUTHORIZED`, ADMIN 403 `FORBIDDEN`입니다.
 - 실패해도 저장소 파일은 지우지 않고 행도 `UPLOADING` 그대로 둡니다. 남은 파일은 정리 배치가 지웁니다(MED-DEL-02).
-- S3 확인(네트워크 요청) 동안에는 DB 트랜잭션을 열지 않고, 상태 변경만 짧은 트랜잭션(`MediaWriter`)에서 행을 잠근 채 합니다. 같은 파일을 동시에 완료해도 한 번만 성공합니다.
+- S3 확인(네트워크 요청) 동안에는 DB 트랜잭션을 열지 않고, 상태 변경만 짧은 트랜잭션(`MediaWriter`)에서 행을 잠근 채 합니다. 같은 파일을 동시에 완료해도 상태는 한 번만 바뀌고, 나머지 요청도 200입니다.
 
 ## 개발 규칙
 

@@ -61,12 +61,15 @@ public class MediaService {
 		return UploadUrlResponse.of(media, upload);
 	}
 
-	// 파일 조회 → 올린 사람·상태 확인 → 저장소(S3)에 올라온 파일 확인 → 형식·크기 확인 → UPLOADING에서 TEMP로. (MED-UPL-06)
+	// 파일 조회 → 올린 사람 확인 → (이미 완료면 그대로 응답) → 저장소(S3)에 올라온 파일 확인 → 형식·크기 확인 → UPLOADING에서 TEMP로. (MED-UPL-06)
 	// 이 메서드에는 트랜잭션을 걸지 않는다. S3 확인(네트워크 요청) 동안 DB 커넥션을 붙잡지 않으려고 상태 변경만 MediaWriter에서 한다.
 	// 검증에 실패해도 S3 파일은 지우지 않고 행도 UPLOADING 그대로 둔다. 정리 배치가 지운다(MED-DEL-02).
 	public CompleteUploadResponse completeUpload(Requester requester, UUID mediaUuid) {
 		Media media = getMedia(mediaUuid);
 		media.validateCompletableBy(requester.accountUuid());
+		if (media.isUploadCompleted()) {
+			return CompleteUploadResponse.from(media);
+		}
 		StoredObject storedObject = getStoredObject(media.getStorageKey());
 		media.validateUploadedFile(storedObject.contentLength(), storedObject.contentType());
 
