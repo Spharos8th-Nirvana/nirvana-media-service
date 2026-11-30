@@ -1,6 +1,7 @@
 package com.nirvana.media.domain.media.entity;
 
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.hibernate.annotations.DynamicUpdate;
@@ -146,6 +147,24 @@ public class Media extends BaseAuditEntity {
 		}
 		this.status = MediaStatus.ATTACHED;
 		recordModifier(actorUuid);
+	}
+
+	// 글·사찰에 붙일 수 있는지 확인해 실패 이유를 돌려준다. 붙일 수 있으면 빈 값이다. (MED-GET-04)
+	// TEMP는 업로드 완료 확인(S3 확인)을 통과한 상태라 여기서 S3를 다시 보지 않는다.
+	public Optional<ErrorCode> findAttachFailure(UUID userUuid) {
+		if (deleted) {
+			return Optional.of(ErrorCode.MEDIA_NOT_FOUND);
+		}
+		if (!Objects.equals(getCreatedBy(), userUuid)) {
+			return Optional.of(ErrorCode.MEDIA_NOT_OWNED);
+		}
+		if (status == MediaStatus.UPLOADING) {
+			return Optional.of(ErrorCode.MEDIA_NOT_UPLOADED);
+		}
+		if (status == MediaStatus.ATTACHED) {
+			return Optional.of(ErrorCode.MEDIA_ALREADY_ATTACHED);
+		}
+		return Optional.empty();
 	}
 
 	// 행을 지우지 않고 삭제 표시만 한다. 상태(status)는 바꾸지 않는다. (MED-DEL-01, MED-DEL-05, 상태 흐름 ⑤)

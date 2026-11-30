@@ -192,6 +192,7 @@ com.nirvana.media
 | --- | --- | --- | --- | --- |
 | `POST` | `/api/v1/media/upload-urls` | USER, OPERATOR | 201 | MED-UPL-01 ~ MED-UPL-05 |
 | `POST` | `/api/v1/media/{mediaUuid}/complete` | USER, OPERATOR | 200 | MED-UPL-03, MED-UPL-06, MED-NFR-02 |
+| `POST` | `/internal/v1/media/attachability-checks` | 내부 서비스 | 200 | MED-GET-04, MED-GET-05, MED-INT-01 |
 
 ### 업로드 URL 발급
 
@@ -219,6 +220,45 @@ com.nirvana.media
 - 그 밖에 인증 헤더 없음 401 `UNAUTHORIZED`, ADMIN 403 `FORBIDDEN`입니다.
 - 실패해도 저장소 파일은 지우지 않고 행도 `UPLOADING` 그대로 둡니다. 남은 파일은 정리 배치가 지웁니다(MED-DEL-02).
 - S3 확인(네트워크 요청) 동안에는 DB 트랜잭션을 열지 않고, 상태 변경만 짧은 트랜잭션(`MediaWriter`)에서 행을 잠근 채 합니다. 같은 파일을 동시에 완료해도 상태는 한 번만 바뀌고, 나머지 요청도 200입니다.
+
+## 내부 API
+
+서버끼리만 부르는 API는 `/internal/v1`로 시작합니다. `/internal`은 Gateway에 열지 않습니다.
+Gateway 인증 헤더(`X-User-Id`, `X-Account-Type`)를 쓰지 않으며, 서비스 간 인증은 팀이 정한 뒤 붙입니다.
+
+### 연결 가능 여부 확인
+
+- 커뮤니티·사찰·프로그램·Passport가 파일이 들어간 저장을 하기 전에 부릅니다. 미디어 서비스가 응답하지 않으면 새 파일이 들어간 저장은 거절합니다(MED-INT-01).
+- 글을 수정할 때는 연결 테이블과 비교해 새로 추가한 파일만 보냅니다(MED-GET-05).
+- 요청: `userUuid`(필수), `mediaUuids` 1~50개(null·중복 불가).
+
+  ```json
+  { "userUuid": "6f1c...", "mediaUuids": ["a1b2...", "c3d4..."] }
+  ```
+
+- 파일들을 한 번의 쿼리로 읽고, 요청 순서대로 파일마다 아래 순서로 확인합니다. 처음 걸린 이유를 `reason`에 넣습니다.
+  1. 없거나 삭제됨: `MEDIA_NOT_FOUND`
+  2. `userUuid`가 올린 파일이 아님: `MEDIA_NOT_OWNED`
+  3. `UPLOADING`(업로드 완료 확인 전): `MEDIA_NOT_UPLOADED`
+  4. `ATTACHED`(이미 다른 곳에 연결됨): `MEDIA_ALREADY_ATTACHED`
+  5. `TEMP`: 통과. 업로드 완료 확인에서 S3를 확인했으므로 다시 보지 않습니다.
+- 응답(200): 하나라도 실패하면 `attachable`은 `false`입니다. 파일 상태는 바꾸지 않습니다(연결은 `MediaAttached` 이벤트로 합니다).
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "attachable": false,
+      "results": [
+        { "mediaUuid": "a1b2...", "attachable": true, "reason": null },
+        { "mediaUuid": "c3d4...", "attachable": false, "reason": "MEDIA_NOT_OWNED" }
+      ]
+    },
+    "error": null
+  }
+  ```
+
+- 오류: 입력값 검증 실패(빈 목록, 51개 이상, 중복, `userUuid` 없음) 400 `VALIDATION_FAILED`(+`details`).
 
 ## 개발 규칙
 

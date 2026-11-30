@@ -23,7 +23,8 @@ public enum ErrorCode {
 	MEDIA_TYPE_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "허용하지 않는 파일 형식입니다."),
 	MEDIA_SIZE_MISMATCH(HttpStatus.BAD_REQUEST, "발급 요청과 파일 크기가 다릅니다."),
 	MEDIA_NOT_OWNED(HttpStatus.FORBIDDEN, "본인이 올린 파일이 아닙니다."),
-	MEDIA_NOT_UPLOADED(HttpStatus.CONFLICT, "업로드가 완료되지 않은 파일입니다.");
+	MEDIA_NOT_UPLOADED(HttpStatus.CONFLICT, "업로드가 완료되지 않은 파일입니다."),
+	MEDIA_ALREADY_ATTACHED(HttpStatus.CONFLICT, "이미 다른 곳에 연결된 파일입니다.");
 
 	private final HttpStatus status;
 	private final String message;
