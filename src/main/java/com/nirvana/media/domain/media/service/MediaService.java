@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.nirvana.media.domain.media.dto.CompleteUploadResponse;
 import com.nirvana.media.domain.media.dto.CreateUploadUrlsRequest;
 import com.nirvana.media.domain.media.dto.UploadUrlResponse;
 import com.nirvana.media.domain.media.entity.Media;
@@ -17,6 +18,7 @@ import com.nirvana.media.global.exception.BusinessException;
 import com.nirvana.media.global.exception.ErrorCode;
 import com.nirvana.media.global.storage.MediaStorage;
 import com.nirvana.media.global.storage.PresignedUpload;
+import com.nirvana.media.global.storage.StoredObject;
 
 @Service
 public class MediaService {
@@ -24,13 +26,15 @@ public class MediaService {
 	private static final String STORAGE_KEY_PREFIX = "media/";
 
 	private final MediaRepository mediaRepository;
+	private final MediaWriter mediaWriter;
 	private final MediaStorage mediaStorage;
 	// 끝에 '/'가 있는 CDN 주소. 여기에 storageKey를 붙여 mediaUrl을 만든다. (MED-UPL-04, MED-NFR-01)
 	private final String cdnBaseUrl;
 
-	public MediaService(MediaRepository mediaRepository, MediaStorage mediaStorage,
+	public MediaService(MediaRepository mediaRepository, MediaWriter mediaWriter, MediaStorage mediaStorage,
 		@Value("${media.cdn-base-url}") String cdnBaseUrl) {
 		this.mediaRepository = mediaRepository;
+		this.mediaWriter = mediaWriter;
 		this.mediaStorage = mediaStorage;
 		this.cdnBaseUrl = cdnBaseUrl;
 	}
@@ -55,6 +59,35 @@ public class MediaService {
 
 		PresignedUpload upload = mediaStorage.createUploadUrl(storageKey, media.getMimeType(), media.getFileSize());
 		return UploadUrlResponse.of(media, upload);
+	}
+
+	// 파일 조회 → 올린 사람 확인 → (이미 완료면 그대로 응답) → 저장소(S3)에 올라온 파일 확인 → 형식·크기 확인 → UPLOADING에서 TEMP로. (MED-UPL-06)
+	// 이 메서드에는 트랜잭션을 걸지 않는다. S3 확인(네트워크 요청) 동안 DB 커넥션을 붙잡지 않으려고 상태 변경만 MediaWriter에서 한다.
+	// 검증에 실패해도 S3 파일은 지우지 않고 행도 UPLOADING 그대로 둔다. 정리 배치가 지운다(MED-DEL-02).
+	public CompleteUploadResponse completeUpload(Requester requester, UUID mediaUuid) {
+		Media media = getMedia(mediaUuid);
+		media.validateCompletableBy(requester.accountUuid());
+		if (media.isUploadCompleted()) {
+			return CompleteUploadResponse.from(media);
+		}
+		StoredObject storedObject = getStoredObject(media.getStorageKey());
+		media.validateUploadedFile(storedObject.contentLength(), storedObject.contentType());
+
+		Media completed = mediaWriter.completeUpload(mediaUuid, requester.accountUuid());
+		return CompleteUploadResponse.from(completed);
+	}
+
+	// 단건 조회: 업로드 완료 확인에서 쓴다. 없는 파일과 삭제 표시된 파일은 같은 404다. (MED-GET-02)
+	private Media getMedia(UUID mediaUuid) {
+		return mediaRepository.findByUuid(mediaUuid)
+			.filter(media -> !media.isDeleted())
+			.orElseThrow(() -> new BusinessException(ErrorCode.MEDIA_NOT_FOUND));
+	}
+
+	// 단건 조회: 저장소에 실제로 올라온 파일의 크기·형식을 읽는다. 아직 올리지 않았으면 409다. (MED-UPL-06)
+	private StoredObject getStoredObject(String storageKey) {
+		return mediaStorage.findObject(storageKey)
+			.orElseThrow(() -> new BusinessException(ErrorCode.MEDIA_NOT_UPLOADED));
 	}
 
 	// 요청 DTO가 허용 형식만 통과시키므로 보통은 여기서 실패하지 않는다. (MED-UPL-03)
