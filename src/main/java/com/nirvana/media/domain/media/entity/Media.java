@@ -1,5 +1,6 @@
 package com.nirvana.media.domain.media.entity;
 
+import java.util.Objects;
 import java.util.UUID;
 
 import org.hibernate.annotations.DynamicUpdate;
@@ -94,7 +95,7 @@ public class Media extends BaseAuditEntity {
 	// 업로드 완료 확인을 시작하기 전에, 요청자가 올린 파일이고 아직 업로드 중인지 확인한다. (MED-UPL-06)
 	// 저장소(S3) 확인 전에 불러 남의 파일이나 이미 끝난 파일에는 S3 요청을 보내지 않는다.
 	public void validateCompletableBy(UUID requesterUuid) {
-		if (!getCreatedBy().equals(requesterUuid)) {
+		if (!Objects.equals(getCreatedBy(), requesterUuid)) {
 			throw new BusinessException(ErrorCode.MEDIA_NOT_OWNED);
 		}
 		validateUploading();
