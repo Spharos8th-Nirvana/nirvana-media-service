@@ -92,6 +92,11 @@ public class Media extends BaseAuditEntity {
 		return new Media(uuid, mediaType, mimeType, originalFileName, mediaUrl, storageKey, fileSize, uploaderUuid);
 	}
 
+	// 같은 사람이 같은 경로로 저장한, 삭제되지 않은 파일인지 본다. 파일 정보 저장을 다시 보냈는지 가릴 때 쓴다.
+	public boolean isSameUpload(String storageKey, UUID uploaderUuid) {
+		return !deleted && this.storageKey.equals(storageKey) && Objects.equals(getCreatedBy(), uploaderUuid);
+	}
+
 	// MediaAttached를 받아 TEMP 파일을 ATTACHED로 바꾼다. (MED-ATT-01, 상태 흐름 ③)
 	// 이미 ATTACHED면 그대로 둔다(MED-ATT-03). 빠짐 처리 뒤 다시 온 이벤트도 이 경우라 삭제 확인보다 먼저 본다.
 	public void attach(UUID actorUuid) {

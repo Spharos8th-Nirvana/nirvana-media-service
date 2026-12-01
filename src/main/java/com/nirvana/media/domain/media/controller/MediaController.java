@@ -32,7 +32,8 @@ public class MediaController {
 	@Operation(summary = "파일 정보 저장",
 		description = "프론트가 S3에 media/{uuid}.{확장자}로 올린 파일 1~10개의 저장 경로·원래 파일명·형식·크기를 받아 TEMP로 저장한다. "
 			+ "JPEG·PNG·WebP만, 파일당 10MB 이하, 확장자는 형식과 맞아야 한다. 저장 경로의 uuid가 파일 uuid가 된다. "
-			+ "이미 저장된 uuid가 하나라도 있으면 아무것도 저장하지 않고 409 MEDIA_ALREADY_EXISTS. S3와 대조하지 않는다. "
+			+ "본인이 같은 경로로 이미 저장한 파일은 그대로 돌려준다(다시 보내도 같은 결과). "
+			+ "같은 uuid가 남의 파일·다른 경로·삭제된 파일이면 아무것도 저장하지 않고 409 MEDIA_ALREADY_EXISTS. S3와 대조하지 않는다. "
 			+ "응답 순서는 요청 순서와 같다. 로그인한 모든 계정(USER, OPERATOR, ADMIN)이 호출할 수 있다. 인증 헤더가 없거나 틀리면 401. "
 			+ "(MED-UPL-01 ~ MED-UPL-05)")
 	@PostMapping("/api/v1/media")

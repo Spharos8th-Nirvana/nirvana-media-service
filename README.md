@@ -195,7 +195,8 @@ com.nirvana.media
 - 오류
   - 입력값 검증 실패 400 `VALIDATION_FAILED`(+`details`). 예: `files[0].storageKey`, `files[0].extensionMatchingMimeType`, `files[0].mimeTypeAllowed`, `files[0].fileSize`, `storageKeysUnique`
   - 인증 헤더 없음·형식 오류 401 `UNAUTHORIZED`
-  - 이미 저장된 uuid가 하나라도 있음 409 `MEDIA_ALREADY_EXISTS`. 이때 요청의 파일은 하나도 저장하지 않습니다
+  - 같은 uuid가 남의 파일·다른 경로·삭제된 파일이면 409 `MEDIA_ALREADY_EXISTS`. 이때 요청의 파일은 하나도 저장하지 않습니다
+- 다시 보내기: 본인이 같은 경로로 이미 저장한 파일은 오류 없이 저장된 값을 돌려줍니다(201). 응답을 못 받았거나 5xx면 같은 값으로 다시 보내면 됩니다
 
 | 설정 키 | 의미 | 기본값 |
 | --- | --- | --- |

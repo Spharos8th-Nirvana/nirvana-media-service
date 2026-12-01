@@ -1,5 +1,6 @@
 package com.nirvana.media.domain.media.service;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -36,16 +37,34 @@ public class MediaService {
 		this.cdnBaseUrl = cdnBaseUrl;
 	}
 
-	// 파일마다 Media 생성 → 이미 저장된 uuid 확인 → 한 번에 저장. 응답은 요청 순서와 같다. (MED-UPL-01 ~ MED-UPL-05)
+	// 이미 저장된 파일 조회 → 새 파일만 TEMP로 저장 → 요청 순서대로 응답. (MED-UPL-01 ~ MED-UPL-05)
+	// 응답을 못 받은 프론트가 같은 값으로 다시 보내도 같은 결과가 나오게, 본인이 같은 경로로 저장한 파일은 그대로 돌려준다.
 	@Transactional
 	public List<RegisterMediaResponse> registerMedia(Requester requester, RegisterMediaRequest request) {
-		List<Media> mediaList = request.files().stream()
-			.map(file -> createMedia(file, requester.accountUuid()))
+		UUID uploaderUuid = requester.accountUuid();
+		List<MediaFile> files = request.files();
+		Map<UUID, Media> registered = getMediaByUuid(files.stream().map(MediaFile::extractMediaUuid).toList());
+		files.stream()
+			.filter(file -> registered.containsKey(file.extractMediaUuid()))
+			.forEach(file -> validateSameUpload(registered.get(file.extractMediaUuid()), file, uploaderUuid));
+
+		List<Media> newMedia = files.stream()
+			.filter(file -> !registered.containsKey(file.extractMediaUuid()))
+			.map(file -> createMedia(file, uploaderUuid))
 			.toList();
-		validateNotRegistered(mediaList);
-		return saveAll(mediaList).stream()
-			.map(RegisterMediaResponse::from)
+		Map<UUID, Media> mediaByUuid = new HashMap<>(registered);
+		saveAll(newMedia).forEach(media -> mediaByUuid.put(media.getUuid(), media));
+
+		return files.stream()
+			.map(file -> RegisterMediaResponse.from(mediaByUuid.get(file.extractMediaUuid())))
 			.toList();
+	}
+
+	// 같은 uuid가 남의 파일이거나, 다른 경로이거나, 삭제된 파일이면 다시 보낸 요청이 아니므로 409다.
+	private static void validateSameUpload(Media media, MediaFile file, UUID uploaderUuid) {
+		if (!media.isSameUpload(file.storageKey(), uploaderUuid)) {
+			throw new BusinessException(ErrorCode.MEDIA_ALREADY_EXISTS);
+		}
 	}
 
 	// 올린 사람은 요청 본문이 아니라 인증된 요청자 UUID다. (MED-UPL-05)
@@ -55,16 +74,11 @@ public class MediaService {
 			file.originalFileName(), cdnBaseUrl + file.storageKey(), file.storageKey(), file.fileSize(), uploaderUuid);
 	}
 
-	// 하나라도 이미 있으면 아무것도 저장하지 않는다.
-	private void validateNotRegistered(List<Media> mediaList) {
-		List<UUID> uuids = mediaList.stream().map(Media::getUuid).toList();
-		if (mediaRepository.existsByUuidIn(uuids)) {
-			throw new BusinessException(ErrorCode.MEDIA_ALREADY_EXISTS);
-		}
-	}
-
 	// 확인과 저장 사이에 같은 uuid가 먼저 저장되면 UK_media_uuid 위반이 나므로 같은 409로 바꾼다.
 	private List<Media> saveAll(List<Media> mediaList) {
+		if (mediaList.isEmpty()) {
+			return mediaList;
+		}
 		try {
 			return mediaRepository.saveAllAndFlush(mediaList);
 		} catch (DataIntegrityViolationException exception) {
@@ -92,7 +106,7 @@ public class MediaService {
 			.orElseGet(() -> MediaAttachability.pass(mediaUuid));
 	}
 
-	// 다건 조회: 연결 가능 여부 확인에서 쓴다. 파일마다 쿼리하지 않으려고 한 번에 읽는다.
+	// 다건 조회: 파일 정보 저장과 연결 가능 여부 확인에서 쓴다. 파일마다 쿼리하지 않으려고 한 번에 읽는다.
 	private Map<UUID, Media> getMediaByUuid(List<UUID> mediaUuids) {
 		return mediaRepository.findAllByUuidIn(mediaUuids).stream()
 			.collect(Collectors.toMap(Media::getUuid, Function.identity()));
