@@ -140,7 +140,7 @@ com.nirvana.media
 
 | 메서드 | 경로 | 권한 | 성공 | 요구사항 |
 | --- | --- | --- | --- | --- |
-| `POST` | `/api/v1/media` | USER, OPERATOR | 201 | MED-UPL-01 ~ MED-UPL-05 |
+| `POST` | `/api/v1/media` | 로그인한 모든 계정 (ADMIN은 공지 이미지) | 201 | MED-UPL-01 ~ MED-UPL-05 |
 | `POST` | `/internal/v1/media/attachability-checks` | 내부 서비스 | 200 | MED-GET-04, MED-GET-05, MED-INT-01 |
 
 ### 파일 정보 저장
@@ -194,7 +194,7 @@ com.nirvana.media
 
 - 오류
   - 입력값 검증 실패 400 `VALIDATION_FAILED`(+`details`). 예: `files[0].storageKey`, `files[0].extensionMatchingMimeType`, `files[0].mimeTypeAllowed`, `files[0].fileSize`, `storageKeysUnique`
-  - 인증 헤더 없음·형식 오류 401 `UNAUTHORIZED`, ADMIN 403 `FORBIDDEN`
+  - 인증 헤더 없음·형식 오류 401 `UNAUTHORIZED`
   - 이미 저장된 uuid가 하나라도 있음 409 `MEDIA_ALREADY_EXISTS`. 이때 요청의 파일은 하나도 저장하지 않습니다
 
 | 설정 키 | 의미 | 기본값 |

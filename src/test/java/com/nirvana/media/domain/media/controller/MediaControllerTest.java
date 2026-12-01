@@ -105,11 +105,8 @@ class MediaControllerTest {
 	}
 
 	@Test
-	void ADMIN이면_403이고_저장하지_않는다() throws Exception {
-		call("ADMIN", body(validFile()))
-			.andExpect(status().isForbidden())
-			.andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
-		verify(mediaService, never()).registerMedia(any(), any());
+	void ADMIN도_공지_이미지를_저장할_수_있다() throws Exception {
+		call("ADMIN", body(validFile())).andExpect(status().isCreated());
 	}
 
 	@Test
