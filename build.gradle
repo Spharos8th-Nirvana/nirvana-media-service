@@ -20,7 +20,6 @@ dependencies {
     // BOM (Bill of Materials) - 의존성 버전 일괄 관리
     implementation platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES)
     implementation platform('org.springframework.cloud:spring-cloud-dependencies:2025.1.4')
-    implementation platform('software.amazon.awssdk:bom:2.59.0')
     compileOnly platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES)
     annotationProcessor platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES)
     // =========================================================================
@@ -45,14 +44,11 @@ dependencies {
     // 메시지 수신 - Kafka (media-lifecycle 토픽의 MediaAttached·MediaDetached. MED-INT-02)
     implementation 'org.springframework.boot:spring-boot-starter-kafka'      // spring-kafka와 Kafka 자동 설정 (@KafkaListener)
     // =========================================================================
-    // 파일 저장소 - AWS SDK v2 S3 (로컬은 LocalStack, 운영은 실제 S3. MED-NFR-01, MED-NFR-02)
-    implementation 'software.amazon.awssdk:s3'                               // S3Client, S3Presigner (Presigned PUT URL, 조회, 삭제)
-    // =========================================================================
     // 반복 코드 줄이기 - Lombok
     compileOnly 'org.projectlombok:lombok'                                   // 컴파일할 때 Lombok 애너테이션 사용
     annotationProcessor 'org.projectlombok:lombok'                           // 컴파일 중 Getter, Setter, Builder 등 생성
     // =========================================================================
-    // 테스트 - JUnit, Mockito, MockMvc (DB·S3 없이 실행)
+    // 테스트 - JUnit, Mockito, MockMvc (DB·Kafka 없이 실행)
     testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'  // JUnit, AssertJ, Mockito, MockMvc 등 Spring MVC 테스트 도구
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'                    // Gradle에서 JUnit 테스트 실행
 }

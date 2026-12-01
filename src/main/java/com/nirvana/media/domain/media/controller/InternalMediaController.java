@@ -26,7 +26,7 @@ public class InternalMediaController {
 	@Operation(summary = "연결 가능 여부 확인",
 		description = "글·사찰 등을 저장하기 전에 사용자 UUID와 파일 UUID 1~50개(중복 불가)를 보내면 "
 			+ "파일마다 붙일 수 있는지 요청 순서대로 돌려준다. 하나라도 실패하면 attachable은 false이고 도메인은 저장하지 않는다. "
-			+ "실패 이유: 없거나 삭제됨 MEDIA_NOT_FOUND, 남이 올림 MEDIA_NOT_OWNED, 업로드 미완료(UPLOADING) MEDIA_NOT_UPLOADED, "
+			+ "실패 이유: 없거나 삭제됨 MEDIA_NOT_FOUND, 남이 올림 MEDIA_NOT_OWNED, "
 			+ "이미 연결됨(ATTACHED) MEDIA_ALREADY_ATTACHED. 파일 상태는 바꾸지 않는다. "
 			+ "글 수정 때는 새로 추가한 파일만 보낸다. (MED-GET-04, MED-GET-05, MED-INT-01)")
 	@PostMapping("/internal/v1/media/attachability-checks")

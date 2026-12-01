@@ -22,7 +22,7 @@ public class OpenApiConfig {
 		return new OpenAPI()
 			.info(new Info()
 				.title("미디어 서비스 API")
-				.description("업로드 URL 발급, 업로드 완료 확인, 파일 정보 조회, 연결 가능 여부 확인 API. "
+				.description("파일 정보 저장, 파일 정보 조회, 연결 가능 여부 확인 API. "
 					+ "인증 헤더는 Gateway가 JWT를 검증한 뒤 넣어 준다. 로컬에서는 Authorize 버튼으로 직접 넣는다.")
 				.version("v1"))
 			.components(new Components()

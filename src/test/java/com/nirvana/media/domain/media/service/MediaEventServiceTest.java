@@ -38,14 +38,8 @@ class MediaEventServiceTest {
 		service = new MediaEventService(mediaRepository, processedEventRepository);
 	}
 
-	private Media uploading(UUID uuid) {
-		return Media.create(uuid, MediaType.IMAGE, "image/png", "a.png", "https://cdn/k", "k", 1L, uploader);
-	}
-
 	private Media temp(UUID uuid) {
-		Media media = uploading(uuid);
-		media.completeUpload(uploader);
-		return media;
+		return Media.create(uuid, MediaType.IMAGE, "image/png", "a.png", "https://cdn/k", "k", 1L, uploader);
 	}
 
 	private MediaLifecycleEvent attached(UUID eventId, List<UUID> mediaUuids) {
@@ -83,18 +77,16 @@ class MediaEventServiceTest {
 	}
 
 	@Test
-	void 없는_파일_삭제된_파일_UPLOADING_파일은_건너뛰고_나머지는_붙인다() {
-		UUID ok = UUID.randomUUID(), missing = UUID.randomUUID(), deleted = UUID.randomUUID(),
-			notUploaded = UUID.randomUUID();
-		Media okMedia = temp(ok), deletedMedia = temp(deleted), uploadingMedia = uploading(notUploaded);
+	void 없는_파일과_삭제된_파일은_건너뛰고_나머지는_붙인다() {
+		UUID ok = UUID.randomUUID(), missing = UUID.randomUUID(), deleted = UUID.randomUUID();
+		Media okMedia = temp(ok), deletedMedia = temp(deleted);
 		deletedMedia.markDeleted(uploader);
-		given(mediaRepository.findAllByUuidIn(any())).willReturn(List.of(deletedMedia, uploadingMedia, okMedia));
+		given(mediaRepository.findAllByUuidIn(any())).willReturn(List.of(deletedMedia, okMedia));
 
-		service.attach(attached(UUID.randomUUID(), List.of(missing, deleted, notUploaded, ok)));
+		service.attach(attached(UUID.randomUUID(), List.of(missing, deleted, ok)));
 
 		assertThat(okMedia.getStatus()).isEqualTo(MediaStatus.ATTACHED);
 		assertThat(deletedMedia.getStatus()).isEqualTo(MediaStatus.TEMP);
-		assertThat(uploadingMedia.getStatus()).isEqualTo(MediaStatus.UPLOADING);
 		verify(processedEventRepository).saveAndFlush(any());
 	}
 
