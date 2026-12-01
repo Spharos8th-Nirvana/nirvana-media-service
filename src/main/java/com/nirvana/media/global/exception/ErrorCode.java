@@ -22,7 +22,8 @@ public enum ErrorCode {
 	MEDIA_NOT_FOUND(HttpStatus.NOT_FOUND, "파일을 찾을 수 없습니다."),
 	MEDIA_TYPE_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "허용하지 않는 파일 형식입니다."),
 	MEDIA_NOT_OWNED(HttpStatus.FORBIDDEN, "본인이 올린 파일이 아닙니다."),
-	MEDIA_ALREADY_ATTACHED(HttpStatus.CONFLICT, "이미 다른 곳에 연결된 파일입니다.");
+	MEDIA_ALREADY_ATTACHED(HttpStatus.CONFLICT, "이미 다른 곳에 연결된 파일입니다."),
+	MEDIA_ALREADY_EXISTS(HttpStatus.CONFLICT, "이미 저장된 파일입니다.");
 
 	private final HttpStatus status;
 	private final String message;

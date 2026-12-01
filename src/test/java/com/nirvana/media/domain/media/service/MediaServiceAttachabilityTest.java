@@ -32,7 +32,7 @@ class MediaServiceAttachabilityTest {
 	@BeforeEach
 	void setUp() {
 		repository = mock(MediaRepository.class);
-		service = new MediaService(repository);
+		service = new MediaService(repository, "https://cdn/");
 	}
 
 	private static Media temp(UUID uuid, UUID owner) {
