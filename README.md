@@ -2,8 +2,9 @@
 
 ## 서비스 개요
 
-- 목적: 미디어 서비스. 파일 자체만 관리합니다. 업로드 URL 발급과 완료 확인, 메타데이터 조회, 연결 가능 여부 확인, 붙음·빠짐 상태 변경, 미사용 파일 정리를 맡습니다.
+- 목적: 미디어 서비스. 파일 자체만 관리합니다. 프론트가 S3에 올린 파일의 정보 저장, 메타데이터 조회, 연결 가능 여부 확인, 붙음·빠짐 상태 변경, 미사용 파일 정리를 맡습니다.
 - 담당자 / 백업 리뷰어: @xoxxi / <!-- 확정 후 기입 -->
+- 업로드 URL 발급과 S3 업로드는 프론트(Next.js 서버)가 합니다. 이 서비스는 S3에 접속하지 않습니다(키·권한 없음).
 - 소유 데이터와 운영 책임: `nirvana_media` 스키마. 파일이 어느 글·사찰·프로그램에 어떤 순서로 붙었는지는 각 도메인 서비스의 연결 테이블(`postMedia`, `templeMedia`, `programMedia` 등)이 관리합니다(UUID 참조, FK 없음).
 - API 문서: [Swagger UI](http://localhost:8085/swagger-ui/index.html) (local 프로필)
 - 기본 포트 / 헬스체크: `8085` / `GET /actuator/health`
@@ -49,51 +50,6 @@ local 프로필은 `localhost:13309`의 `nirvana_media` 스키마에 접속합�
 - 접속 정보는 환경변수 `DB_HOST`, `DB_PORT`, `DB_USERNAME`, `DB_PASSWORD`로 바꿀 수 있습니다.
 - JPA `ddl-auto`는 `validate`입니다. 테이블은 DDL로 만들고 애플리케이션이 생성하지 않습니다.
 - DDL 컬럼이 camelCase라 Entity 필드 이름이 그대로 컬럼 이름이 됩니다(`PhysicalNamingStrategyStandardImpl`).
-
-### 로컬 S3 (LocalStack)
-
-local 프로필은 실제 S3 대신 `http://localhost:4566`의 LocalStack에 접속합니다. 코드는 실제 S3와 같고(AWS SDK v2) 주소만 다릅니다.
-접속 키 `test`/`test`는 LocalStack이 받는 로컬 기본값이며 비밀값이 아닙니다.
-
-1. LocalStack 컨테이너를 실행합니다.
-
-   ```bash
-   docker run -d --name media-localstack -p 4566:4566 \
-     -e SERVICES=s3 \
-     -e S3_SKIP_SIGNATURE_VALIDATION=0 \
-     localstack/localstack:4.14.0
-   ```
-
-   - `S3_SKIP_SIGNATURE_VALIDATION=0`: 실제 S3처럼 서명을 검사합니다. 업로드 URL에 서명한 형식·크기와 다르게 올리면 403으로 거절됩니다.
-   - 이미지 태그는 계정 토큰 없이 시작되는 것을 확인한 `4.14.0`으로 고정합니다. 최신 버전(`latest` 등)은 LocalStack 계정 토큰을 요구할 수 있습니다.
-   - 컨테이너를 지우면 버킷과 파일도 사라집니다. 다시 만들면 2번부터 합니다.
-
-2. 버킷을 만듭니다. 컨테이너 안의 `awslocal`을 쓰므로 AWS CLI를 따로 설치하지 않아도 됩니다.
-
-   ```bash
-   docker exec media-localstack awslocal s3 mb s3://nirvana-media --region ap-northeast-2
-   docker exec media-localstack awslocal s3 ls
-   ```
-
-3. (선택) 업로드 URL로 직접 올려 봅니다. `<upload-url>`은 앱이 발급한 Presigned PUT URL입니다. 발급할 때 정한 Content-Type과 파일 크기가 같아야 합니다.
-
-   ```bash
-   curl -X PUT -H "Content-Type: image/png" --data-binary @sample.png "<upload-url>"
-   docker exec media-localstack awslocal s3 ls s3://nirvana-media --recursive
-   ```
-
-| 설정 키 | 의미 | local 값 | 그 밖의 프로필 |
-| --- | --- | --- | --- |
-| `media.s3.bucket` | 버킷 이름 | `nirvana-media` | 환경변수 `MEDIA_S3_BUCKET` (필수) |
-| `media.s3.region` | 리전 | `ap-northeast-2` | 환경변수 `AWS_REGION`, 기본 `ap-northeast-2` |
-| `media.s3.endpoint` | S3 주소 | `http://localhost:4566` | 비움 → 실제 AWS S3 |
-| `media.s3.path-style-access` | 버킷 이름을 주소 경로에 넣기 | `true` | `false` |
-| `media.s3.access-key`, `secret-key` | 고정 접속 키 | `test` / `test` | 비움 → AWS 기본 자격 증명 체인(IAM Role 등) |
-| `media.s3.presign-duration` | 업로드 URL 유효기간 (MED-NFR-02) | `10m` | `10m` |
-
-- local의 버킷 이름과 주소는 환경변수 `MEDIA_S3_BUCKET`, `MEDIA_S3_ENDPOINT`로 바꿀 수 있습니다.
-- 실제 S3로 옮길 때는 코드를 바꾸지 않고 `endpoint`, `path-style-access`, 접속 키를 비우고 버킷 이름만 넣습니다. 접속 키는 저장소에 커밋하지 않습니다.
-- 실제 S3는 LocalStack과 달리 버킷 공개 차단·CORS·IAM 권한 설정이 필요합니다. 붙일 때 업로드 흐름을 한 번 더 확인합니다. (MED-NFR-01)
 
 ### Config Server 사용
 
@@ -180,49 +136,70 @@ com.nirvana.media
 - 업로드한 사람(`createdBy`)에는 요청 본문의 값이 아니라 `Requester`의 UUID를 넘깁니다. (MED-UPL-05)
 - local 프로필의 Swagger UI에서는 Authorize 버튼으로 두 헤더를 넣고 호출합니다.
 
-### 파일 저장소 (`global/storage`)
-
-- 파일 저장소(S3) 연동은 `MediaStorage` 인터페이스로 씁니다. 구현은 `S3MediaStorage` 하나이고, 로컬(LocalStack)과 운영(실제 S3)은 설정만 다릅니다.
-- `createUploadUrl(storageKey, contentType, contentLength)`: Presigned PUT URL과 만료 시각을 돌려줍니다. Content-Type과 크기를 서명에 넣어 다르게 올리면 저장소가 403으로 거절합니다. (MED-UPL-01, MED-NFR-02)
-- `findObject(storageKey)`: 올라온 파일의 크기·Content-Type을 읽습니다. 파일이 없으면 `Optional.empty()`입니다. (MED-UPL-06)
-- `deleteObject(storageKey)`: 파일을 지웁니다. 이미 없어도 오류가 아닙니다. (MED-DEL-02, MED-DEL-03)
-
 ## API
 
 | 메서드 | 경로 | 권한 | 성공 | 요구사항 |
 | --- | --- | --- | --- | --- |
-| `POST` | `/api/v1/media/upload-urls` | USER, OPERATOR | 201 | MED-UPL-01 ~ MED-UPL-05 |
-| `POST` | `/api/v1/media/{mediaUuid}/complete` | USER, OPERATOR | 200 | MED-UPL-03, MED-UPL-06, MED-NFR-02 |
+| `POST` | `/api/v1/media` | USER, OPERATOR | 201 | MED-UPL-01 ~ MED-UPL-05 |
 | `POST` | `/internal/v1/media/attachability-checks` | 내부 서비스 | 200 | MED-GET-04, MED-GET-05, MED-INT-01 |
 
-### 업로드 URL 발급
+### 파일 정보 저장
 
-- 요청: `files` 1~10개. 파일마다 `mimeType`(`image/jpeg`, `image/png`, `image/webp`), `originalFileName`(255자 이하), `fileSize`(1바이트 ~ 10MB).
-- 파일마다 `media` 행을 `UPLOADING`으로 만들고 업로드 URL을 발급합니다. 응답은 요청 순서대로 `mediaUuid`, `mediaUrl`, `uploadUrl`, `expiresAt`입니다.
-- 저장 경로는 `media/{uuid}.{jpg|png|webp}`, `mediaUrl`은 `media.cdn-base-url` + 저장 경로입니다. 원래 파일명은 주소에 넣지 않습니다.
-- 클라이언트는 `expiresAt` 전에 `uploadUrl`로 발급 요청과 같은 Content-Type·크기의 파일을 PUT 합니다. 다르면 저장소가 403으로 거절합니다.
-- 오류: 입력값 검증 실패 400 `VALIDATION_FAILED`(+`details`), 인증 헤더 없음 401 `UNAUTHORIZED`, ADMIN 403 `FORBIDDEN`.
+업로드 흐름은 아래와 같습니다. 이 서비스는 S3와 대조(존재·크기 확인)하지 않고, 받은 값의 형식만 검사합니다.
+
+1. 프론트(Next.js 서버)가 uuid를 새로 만들고 업로드 URL을 발급해 S3에 `media/{uuid}.{jpg|jpeg|png|webp}`로 올립니다.
+2. 올린 뒤 이 API로 파일 정보를 보냅니다. 파일은 `TEMP`로 저장됩니다.
+3. 글·사찰 등을 저장할 때 도메인 서비스가 연결 가능 여부를 확인하고, 저장 후 `MediaAttached`로 `ATTACHED`가 됩니다.
+
+- 헤더: `X-User-Id`(계정 UUID), `X-Account-Type`(`USER` 또는 `OPERATOR`). Gateway가 넣어 줍니다.
+- 요청: `files` 1~10개.
+
+  ```json
+  {
+    "files": [
+      {
+        "storageKey": "media/a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d.jpg",
+        "originalFileName": "a.jpg",
+        "mimeType": "image/jpeg",
+        "fileSize": 12345
+      }
+    ]
+  }
+  ```
+
+| 필드 | 규칙 |
+| --- | --- |
+| `storageKey` | `media/{UUID}.{확장자}`. UUID는 소문자 36자 표준 형식. 확장자는 `mimeType`과 맞아야 합니다(`image/jpeg` → `jpg`·`jpeg`, `image/png` → `png`, `image/webp` → `webp`). 같은 요청 안에서 중복 불가 |
+| `originalFileName` | 1~255자. 주소에는 넣지 않습니다(MED-NFR-03) |
+| `mimeType` | `image/jpeg`, `image/png`, `image/webp` |
+| `fileSize` | 1바이트 ~ 10MB(10,485,760바이트) |
+
+- `storageKey`의 uuid가 파일 uuid(`mediaUuid`)가 됩니다. 커뮤니티는 본문 이미지 주소에서 이 uuid를 뽑습니다.
+- `mediaUrl`은 `media.cdn-base-url` + `storageKey`, `createdBy`는 헤더의 요청자입니다(MED-UPL-04, MED-UPL-05).
+- 응답(201): 요청 순서대로 `mediaUuid`, `mediaUrl`, `status`(`TEMP`).
+
+  ```json
+  {
+    "success": true,
+    "data": [
+      {
+        "mediaUuid": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+        "mediaUrl": "https://cdn.nirvana.com/media/a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d.jpg",
+        "status": "TEMP"
+      }
+    ],
+    "error": null
+  }
+  ```
+
+- 오류
+  - 입력값 검증 실패 400 `VALIDATION_FAILED`(+`details`). 예: `files[0].storageKey`, `files[0].extensionMatchingMimeType`, `files[0].mimeTypeAllowed`, `files[0].fileSize`, `storageKeysUnique`
+  - 인증 헤더 없음·형식 오류 401 `UNAUTHORIZED`, ADMIN 403 `FORBIDDEN`
+  - 이미 저장된 uuid가 하나라도 있음 409 `MEDIA_ALREADY_EXISTS`. 이때 요청의 파일은 하나도 저장하지 않습니다
 
 | 설정 키 | 의미 | 기본값 |
 | --- | --- | --- |
-| `media.cdn-base-url` | 공개 이미지 주소의 앞부분(끝의 `/` 포함). 환경변수 `MEDIA_CDN_BASE_URL` | `https://cdn.nirvana.com/` |
-
-- local 프로필은 CDN이 없어 LocalStack 버킷 주소(`http://localhost:4566/nirvana-media/`)를 씁니다. 발급받은 `mediaUrl`로 올린 이미지를 브라우저에서 바로 열 수 있습니다.
-
-### 업로드 완료 확인
-
-- `uploadUrl`로 PUT 한 뒤 호출합니다. 요청 본문은 없습니다.
-- 저장소에 파일이 있는지, 발급 요청과 Content-Type·크기가 같은지 확인하고 `UPLOADING`을 `TEMP`로 바꿉니다. 응답은 `mediaUuid`, `mediaUrl`, `status`(`TEMP`)입니다.
-- `TEMP`가 되어야 글·사찰 등에 붙일 수 있습니다(MED-GET-04).
-- 확인 순서와 오류
-  1. 없거나 삭제된 파일: 404 `MEDIA_NOT_FOUND`
-  2. 남이 올린 파일: 403 `MEDIA_NOT_OWNED`
-  3. 이미 완료된 파일(`TEMP`·`ATTACHED`): S3를 다시 보지 않고 200과 현재 상태. 응답을 못 받아 다시 보내도 같은 결과입니다
-  4. 저장소에 파일이 없음: 409 `MEDIA_NOT_UPLOADED`
-  5. 형식이 다름: 400 `MEDIA_TYPE_NOT_ALLOWED`, 크기가 다름: 400 `MEDIA_SIZE_MISMATCH`
-- 그 밖에 인증 헤더 없음 401 `UNAUTHORIZED`, ADMIN 403 `FORBIDDEN`입니다.
-- 실패해도 저장소 파일은 지우지 않고 행도 `UPLOADING` 그대로 둡니다. 남은 파일은 정리 배치가 지웁니다(MED-DEL-02).
-- S3 확인(네트워크 요청) 동안에는 DB 트랜잭션을 열지 않고, 상태 변경만 짧은 트랜잭션(`MediaWriter`)에서 행을 잠근 채 합니다. 같은 파일을 동시에 완료해도 상태는 한 번만 바뀌고, 나머지 요청도 200입니다.
+| `media.cdn-base-url` | 공개 이미지 주소의 앞부분(끝의 `/` 포함). 환경변수 `MEDIA_CDN_BASE_URL` | `https://cdn.nirvana.com/` (local도 같음) |
 
 ## 내부 API
 
@@ -242,9 +219,8 @@ Gateway 인증 헤더(`X-User-Id`, `X-Account-Type`)를 쓰지 않으며, 서비
 - 파일들을 한 번의 쿼리로 읽고, 요청 순서대로 파일마다 아래 순서로 확인합니다. 처음 걸린 이유를 `reason`에 넣습니다.
   1. 없거나 삭제됨: `MEDIA_NOT_FOUND`
   2. `userUuid`가 올린 파일이 아님: `MEDIA_NOT_OWNED`
-  3. `UPLOADING`(업로드 완료 확인 전): `MEDIA_NOT_UPLOADED`
-  4. `ATTACHED`(이미 다른 곳에 연결됨): `MEDIA_ALREADY_ATTACHED`
-  5. `TEMP`: 통과. 업로드 완료 확인에서 S3를 확인했으므로 다시 보지 않습니다.
+  3. `ATTACHED`(이미 다른 곳에 연결됨): `MEDIA_ALREADY_ATTACHED`
+  4. `TEMP`: 통과
 - 응답(200): 하나라도 실패하면 `attachable`은 `false`입니다. 파일 상태는 바꾸지 않습니다(연결은 `MediaAttached` 이벤트로 합니다).
 
   ```json
@@ -312,7 +288,6 @@ Gateway 인증 헤더(`X-User-Id`, `X-Account-Type`)를 쓰지 않으며, 서비
    3. `mediaUuids`의 파일을 한 번에 읽고 파일마다 `TEMP` → `ATTACHED`로 바꿉니다(MED-ATT-01). 이미 `ATTACHED`면 그대로 둡니다.
    4. 붙일 수 없는 파일은 error 로그(`eventId`, `mediaUuid`, 이유)를 남기고 그 파일만 건너뜁니다. 나머지 파일은 붙입니다(MED-ATT-02).
       - 없는 파일, 삭제된 파일: `MEDIA_NOT_FOUND`
-      - 업로드 완료 확인 전(`UPLOADING`): `MEDIA_NOT_UPLOADED`
 4. 그 밖의 오류(DB 장애 등)는 예외를 던져 spring-kafka 기본 재시도(10번 시도 후 로그 남기고 넘어감)에 맡깁니다. 재시도 정책·DLQ는 아직 없습니다(MED-NFR-04).
 
 ### 로컬 Kafka
