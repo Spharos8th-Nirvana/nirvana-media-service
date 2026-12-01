@@ -14,6 +14,16 @@ spring:
     hibernate:
       naming:
         physical-strategy: org.hibernate.boot.model.naming.PhysicalNamingStrategyStandardImpl
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: ${MEDIA_KAFKA_GROUP_ID:nirvana-media}  # 소비 그룹 이름 규칙 nirvana-{서비스} (DESIGN.md)
+      auto-offset-reset: earliest  # 그룹이 처음 붙을 때 쌓여 있던 이벤트부터 읽는다.
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    listener:
+      ack-mode: record  # 메시지 하나를 처리한 뒤 오프셋을 커밋한다.
 
 eureka:
   client:
@@ -33,6 +43,8 @@ media:
     bucket: ${MEDIA_S3_BUCKET}
     region: ${AWS_REGION:ap-northeast-2}
     presign-duration: 10m  # 업로드 URL 유효기간 (MED-NFR-02)
+  # 도메인 서비스가 MediaAttached·MediaDetached를 보내는 토픽 (MED-INT-02)
+  lifecycle-topic: ${MEDIA_LIFECYCLE_TOPIC:media-lifecycle}
 ---
 spring:
   config:
@@ -42,6 +54,8 @@ spring:
     url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:13309}/nirvana_media?serverTimezone=Asia/Seoul&characterEncoding=UTF-8
     username: ${DB_USERNAME:media}
     password: ${DB_PASSWORD:media}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092,localhost:9094,localhost:9096}
   jpa:
     hibernate:
       ddl-auto: validate
@@ -77,6 +91,9 @@ spring:
   config:
     activate:
       on-profile: aws
+  kafka:
+    listener:
+      auto-startup: false   # 서버에 아직 Kafka 없음(auth 서비스와 같음). Kafka 연결되면 삭제
   datasource:
     # 서버 env 파일에서 받음 (/home/ubuntu/env/media.env)
     url: ${DB_URL}

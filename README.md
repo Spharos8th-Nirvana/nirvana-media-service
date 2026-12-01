@@ -149,10 +149,11 @@ com.nirvana.media
 | `repository` | Entity 조회·저장 (DB 접근) |
 | `entity` | Entity와 도메인 상태 규칙, 상태 enum |
 | `dto` | API 요청·응답 객체 |
+| `event` | Kafka 메시지 수신(Listener)과 메시지 객체 |
 
 - 호출 방향은 `controller → service → repository`입니다. Controller가 Repository를 직접 부르지 않습니다.
 - 하위 패키지는 미리 만들지 않습니다. 그 계층의 첫 클래스를 만들 때 생깁니다.
-- `outboxEvents`, `processedEvents`는 도메인이 아니라 Kafka 연동용 테이블이라, Kafka 작업 때 `global` 아래에 둡니다.
+- `outboxEvents`, `processedEvents`는 도메인이 아니라 Kafka 연동용 테이블이라 `global/kafka` 아래에 둡니다. (`ProcessedEvent`가 있습니다)
 
 ### 공통 Entity 기반 (`global/entity`)
 
@@ -261,6 +262,76 @@ Gateway 인증 헤더(`X-User-Id`, `X-Account-Type`)를 쓰지 않으며, 서비
   ```
 
 - 오류: 입력값 검증 실패(빈 목록, 51개 이상, 중복, `userUuid` 없음) 400 `VALIDATION_FAILED`(+`details`).
+
+## 이벤트 수신 (Kafka)
+
+커뮤니티·사찰·프로그램·Passport가 연결 테이블을 저장한 뒤 보내는 이벤트를 받아 파일 상태를 바꿉니다. (MED-INT-02)
+발행하는 쪽은 연결 테이블 저장과 같은 트랜잭션에 Outbox로 기록한 뒤 보냅니다.
+
+| 항목 | 값 |
+| --- | --- |
+| 토픽 | `media-lifecycle` (환경변수 `MEDIA_LIFECYCLE_TOPIC`) |
+| Kafka 키 | `ownerType:ownerUuid` (예: `POST:11111111-2222-4333-8444-555555555555`). 같은 대상의 이벤트가 순서대로 처리되게 합니다 |
+| 값 | JSON 문자열 (UTF-8) |
+| 소비 그룹 | `nirvana-media` (환경변수 `MEDIA_KAFKA_GROUP_ID`) |
+| 이벤트 종류 | `MediaAttached`(지금 처리), `MediaDetached`(다음 작업. 지금은 로그만 남기고 무시) |
+
+### 메시지 형식
+
+```json
+{
+  "eventId": "0b6f7a3e-2c1d-4e5f-8a9b-1c2d3e4f5a6b",
+  "eventType": "MediaAttached",
+  "mediaUuids": ["a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d", "c3d4e5f6-a7b8-4c9d-8e0f-1a2b3c4d5e6f"],
+  "ownerType": "POST",
+  "ownerUuid": "11111111-2222-4333-8444-555555555555",
+  "actorUuid": "66666666-7777-4888-9999-000000000000",
+  "occurredAt": "2026-11-30T12:00:00Z"
+}
+```
+
+| 필드 | 타입 | 필수 | 설명 |
+| --- | --- | --- | --- |
+| `eventId` | UUID 문자열 | 예 | 이벤트마다 새로 만듭니다. 다시 보낼 때는 같은 값을 씁니다(중복 처리 방지 키) |
+| `eventType` | 문자열 | 예 | `MediaAttached` 또는 `MediaDetached` (대소문자 구분) |
+| `mediaUuids` | UUID 문자열 배열 | 예 | 1개 이상, `null` 원소 불가. 글 수정이면 새로 붙인 파일만 넣습니다 |
+| `ownerType` | 문자열 | 예 | 연결 대상 종류. 예: `POST`, `TEMPLE`, `PROGRAM`, `STAMP` |
+| `ownerUuid` | UUID 문자열 | 예 | 연결 대상(글·사찰 등)의 UUID |
+| `actorUuid` | UUID 문자열 | 예 | 저장한 사용자. 파일의 `updatedBy`에 남습니다 |
+| `occurredAt` | ISO 8601 UTC 문자열 | 예 | 저장한 시각. 예: `2026-11-30T12:00:00Z` |
+
+- 모르는 필드가 더 있어도 무시하고 처리합니다.
+
+### 처리 규칙 (`MediaAttached`)
+
+1. JSON 형식이 틀리거나(UUID 형식 오류 포함) 필수값이 없으면 warn 로그(토픽·파티션·오프셋만)를 남기고 버립니다. 재시도하지 않습니다.
+2. `eventType`이 `MediaAttached`가 아니면 info 로그를 남기고 무시합니다.
+3. 아래를 한 트랜잭션에서 합니다.
+   1. `processedEvents`에 `eventId`가 있으면 아무것도 하지 않습니다(같은 이벤트 두 번 → 결과 같음, MED-ATT-03).
+   2. `processedEvents`에 `eventId`, `eventType`을 기록합니다. 같은 `eventId`가 동시에 처리되면 늦은 쪽은 키 중복으로 롤백되고 조용히 끝납니다.
+   3. `mediaUuids`의 파일을 한 번에 읽고 파일마다 `TEMP` → `ATTACHED`로 바꿉니다(MED-ATT-01). 이미 `ATTACHED`면 그대로 둡니다.
+   4. 붙일 수 없는 파일은 error 로그(`eventId`, `mediaUuid`, 이유)를 남기고 그 파일만 건너뜁니다. 나머지 파일은 붙입니다(MED-ATT-02).
+      - 없는 파일, 삭제된 파일: `MEDIA_NOT_FOUND`
+      - 업로드 완료 확인 전(`UPLOADING`): `MEDIA_NOT_UPLOADED`
+4. 그 밖의 오류(DB 장애 등)는 예외를 던져 spring-kafka 기본 재시도(10번 시도 후 로그 남기고 넘어감)에 맡깁니다. 재시도 정책·DLQ는 아직 없습니다(MED-NFR-04).
+
+### 로컬 Kafka
+
+- local 프로필은 `localhost:9092,localhost:9094,localhost:9096`에 접속합니다(환경변수 `KAFKA_BOOTSTRAP_SERVERS`). 그 밖의 프로필은 `KAFKA_BOOTSTRAP_SERVERS`(기본 `localhost:9092`)를 씁니다. aws 프로필은 서버에 Kafka가 아직 없어 수신을 꺼 두었습니다(`spring.kafka.listener.auto-startup: false`). Kafka를 붙이면 이 줄을 지웁니다.
+- 토픽이 없으면 만듭니다.
+
+  ```bash
+  docker exec msa-kafka-1 /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka-1:19092 \
+    --create --if-not-exists --topic media-lifecycle --partitions 3 --replication-factor 3
+  ```
+
+- 손으로 보내 보기: 키와 값을 `|`로 나눠 한 줄에 씁니다.
+
+  ```bash
+  echo 'POST:11111111-2222-4333-8444-555555555555|{"eventId":"0b6f7a3e-2c1d-4e5f-8a9b-1c2d3e4f5a6b","eventType":"MediaAttached","mediaUuids":["<TEMP 파일 uuid>"],"ownerType":"POST","ownerUuid":"11111111-2222-4333-8444-555555555555","actorUuid":"66666666-7777-4888-9999-000000000000","occurredAt":"2026-11-30T12:00:00Z"}' \
+    | docker exec -i msa-kafka-1 /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server kafka-1:19092 \
+      --topic media-lifecycle --property parse.key=true --property key.separator='|'
+  ```
 
 ## 개발 규칙
 
