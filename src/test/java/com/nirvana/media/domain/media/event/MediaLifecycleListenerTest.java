@@ -7,6 +7,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import java.time.Instant;
 import java.util.List;
@@ -121,10 +122,20 @@ class MediaLifecycleListenerTest {
 	@Test
 	void 같은_이벤트가_동시에_처리되어_키가_겹치면_조용히_끝낸다() {
 		doThrow(new DataIntegrityViolationException("duplicate")).when(mediaEventService).attach(any());
+		when(mediaEventService.isProcessed(UUID.fromString(EVENT_ID))).thenReturn(true);
 
 		listener.receive(record(validJson()));
 
 		verify(mediaEventService).attach(any());
+	}
+
+	@Test
+	void 처리_기록이_없는_제약_위반은_던져서_재시도에_맡긴다() {
+		doThrow(new DataIntegrityViolationException("other constraint")).when(mediaEventService).attach(any());
+		when(mediaEventService.isProcessed(UUID.fromString(EVENT_ID))).thenReturn(false);
+
+		assertThatThrownBy(() -> listener.receive(record(validJson())))
+			.isInstanceOf(DataIntegrityViolationException.class);
 	}
 
 	@Test

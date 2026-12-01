@@ -55,11 +55,15 @@ class MediaLifecycleListener {
 		}
 	}
 
-	// 같은 eventId가 동시에 처리되면 늦은 쪽은 processedEvents 키 중복으로 롤백된다. 이미 처리된 것이라 그냥 끝낸다.
+	// 같은 eventId가 동시에 처리되면 늦은 쪽은 processedEvents 키 중복으로 롤백된다.
+	// 처리 기록이 정말 있을 때만 중복으로 보고 끝낸다. 다른 제약 위반은 던져 재시도에 맡긴다.
 	private void attach(MediaLifecycleEvent event) {
 		try {
 			mediaEventService.attach(event);
 		} catch (DataIntegrityViolationException exception) {
+			if (!mediaEventService.isProcessed(event.eventId())) {
+				throw exception;
+			}
 			log.info("Media lifecycle event already processed concurrently. eventId={}", event.eventId());
 		}
 	}

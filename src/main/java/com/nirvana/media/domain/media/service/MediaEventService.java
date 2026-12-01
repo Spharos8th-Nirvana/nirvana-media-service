@@ -44,6 +44,12 @@ public class MediaEventService {
 			.forEach(mediaUuid -> attachMedia(event, mediaUuid, mediaByUuid.get(mediaUuid)));
 	}
 
+	// 처리 기록에 eventId가 있는지 본다. 저장 중 키 충돌이 정말 중복 때문인지 가릴 때 쓴다.
+	@Transactional(readOnly = true)
+	public boolean isProcessed(UUID eventId) {
+		return processedEventRepository.existsById(eventId);
+	}
+
 	// 붙일 수 없는 파일은 오류를 기록하고 건너뛴다. 다른 파일은 계속 붙인다. (MED-ATT-02)
 	private void attachMedia(MediaLifecycleEvent event, UUID mediaUuid, Media media) {
 		if (media == null) {
