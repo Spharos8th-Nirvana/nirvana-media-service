@@ -70,6 +70,10 @@ springdoc:
     enabled: true
   swagger-ui:
     enabled: true
+
+media:
+  # 로컬은 LocalStack 주소. 커뮤니티 local의 community.media.cdn-base-url과 같아야 한다. (MED-NFR-06)
+  cdn-base-url: ${MEDIA_CDN_BASE_URL:http://localhost:4566/nirvana-media/}
 ---
 spring:
   config:
