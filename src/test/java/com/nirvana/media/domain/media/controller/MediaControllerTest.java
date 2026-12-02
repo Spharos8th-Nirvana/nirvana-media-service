@@ -91,9 +91,9 @@ class MediaControllerTest {
 	}
 
 	@Test
-	void OPERATOR도_저장할_수_있고_jpeg_확장자와_png도_받는다() throws Exception {
+	void OPERATOR도_저장할_수_있고_jpg와_png를_받는다() throws Exception {
 		given(mediaService.registerMedia(any(), any())).willReturn(List.of());
-		call("OPERATOR", body(file(key("jpeg"), "a.jpeg", "image/jpeg", 1), file(key("png"), "b.png", "image/png", 1)))
+		call("OPERATOR", body(file(key("jpg"), "a.jpg", "image/jpeg", 1), file(key("png"), "b.png", "image/png", 1)))
 			.andExpect(status().isCreated());
 	}
 
@@ -164,6 +164,11 @@ class MediaControllerTest {
 	@Test
 	void 허용하지_않는_확장자면_400과_details를_돌려준다() throws Exception {
 		assertInvalid(body(file(key("gif"), "a.gif", "image/jpeg", 1)), "files[0].storageKey");
+	}
+
+	@Test
+	void 저장_경로_확장자가_jpeg면_400과_details를_돌려준다() throws Exception {
+		assertInvalid(body(file(key("jpeg"), "a.jpeg", "image/jpeg", 1)), "files[0].storageKey");
 	}
 
 	@Test
