@@ -58,20 +58,20 @@ class MediaServiceRegisterTest {
 		given(repository.saveAllAndFlush(anyList())).willAnswer(invocation -> invocation.getArgument(0));
 
 		List<RegisterMediaResponse> response = service.registerMedia(requester,
-			new RegisterMediaRequest(List.of(file(a, "jpeg", "image/jpeg"), file(b, "webp", "image/webp"))));
+			new RegisterMediaRequest(List.of(file(a, "jpg", "image/jpeg"), file(b, "webp", "image/webp"))));
 
 		assertThat(response).extracting(RegisterMediaResponse::mediaUuid, RegisterMediaResponse::mediaUrl,
 				RegisterMediaResponse::status)
 			.containsExactly(
-				tuple(a, CDN + "media/" + a + ".jpeg", MediaStatus.TEMP),
+				tuple(a, CDN + "media/" + a + ".jpg", MediaStatus.TEMP),
 				tuple(b, CDN + "media/" + b + ".webp", MediaStatus.TEMP));
 		ArgumentCaptor<List<Media>> saved = savedCaptor();
 		verify(repository).saveAllAndFlush(saved.capture());
 		Media first = saved.getValue().get(0);
-		assertThat(first.getStorageKey()).isEqualTo("media/" + a + ".jpeg");
+		assertThat(first.getStorageKey()).isEqualTo("media/" + a + ".jpg");
 		assertThat(first.getMimeType()).isEqualTo("image/jpeg");
 		assertThat(first.getMediaType()).isEqualTo(MediaType.IMAGE);
-		assertThat(first.getOriginalFileName()).isEqualTo("원본.jpeg");
+		assertThat(first.getOriginalFileName()).isEqualTo("원본.jpg");
 		assertThat(first.getFileSize()).isEqualTo(12345L);
 		assertThat(first.getCreatedBy()).isEqualTo(requester.accountUuid());
 		assertThat(first.isDeleted()).isFalse();

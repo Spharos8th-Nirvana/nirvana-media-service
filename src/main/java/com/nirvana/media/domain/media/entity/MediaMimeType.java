@@ -12,7 +12,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public enum MediaMimeType {
 
-	JPEG("image/jpeg", Set.of("jpg", "jpeg"), MediaType.IMAGE),
+	JPEG("image/jpeg", Set.of("jpg"), MediaType.IMAGE),
 	PNG("image/png", Set.of("png"), MediaType.IMAGE),
 	WEBP("image/webp", Set.of("webp"), MediaType.IMAGE);
 

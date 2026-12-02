@@ -47,7 +47,7 @@ public record RegisterMediaRequest(
 
 		@NotBlank(message = "저장 경로를 입력해주세요.")
 		@Pattern(regexp = MediaFile.STORAGE_KEY_REGEX,
-			message = "저장 경로는 media/{UUID}.{jpg|jpeg|png|webp} 형식이어야 합니다.")
+			message = "저장 경로는 media/{UUID}.{jpg|png|webp} 형식이어야 합니다.")
 		String storageKey,
 
 		// 길이 제한은 media.originalFileName 컬럼(VARCHAR(255))과 같다.
@@ -68,7 +68,7 @@ public record RegisterMediaRequest(
 		private static final String STORAGE_KEY_PREFIX = "media/";
 		// UUID는 소문자 표준 형식만 받는다. 대소문자만 다른 두 경로가 같은 파일 uuid가 되지 않게 한다.
 		static final String STORAGE_KEY_REGEX =
-			"^media/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(jpg|jpeg|png|webp)$";
+			"^media/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(jpg|png|webp)$";
 		private static final java.util.regex.Pattern STORAGE_KEY_PATTERN =
 			java.util.regex.Pattern.compile(STORAGE_KEY_REGEX);
 
