@@ -147,7 +147,7 @@ com.nirvana.media
 
 업로드 흐름은 아래와 같습니다. 이 서비스는 S3와 대조(존재·크기 확인)하지 않고, 받은 값의 형식만 검사합니다.
 
-1. 프론트(Next.js 서버)가 uuid를 새로 만들고 업로드 URL을 발급해 S3에 `media/{uuid}.{jpg|jpeg|png|webp}`로 올립니다.
+1. 프론트(Next.js 서버)가 uuid를 새로 만들고 업로드 URL을 발급해 S3에 `media/{uuid}.{jpg|png|webp}`로 올립니다.
 2. 올린 뒤 이 API로 파일 정보를 보냅니다. 파일은 `TEMP`로 저장됩니다.
 3. 글·사찰 등을 저장할 때 도메인 서비스가 연결 가능 여부를 확인하고, 저장 후 `MediaAttached`로 `ATTACHED`가 됩니다.
 
@@ -169,7 +169,7 @@ com.nirvana.media
 
 | 필드 | 규칙 |
 | --- | --- |
-| `storageKey` | `media/{UUID}.{확장자}`. UUID는 소문자 36자 표준 형식. 확장자는 `mimeType`과 맞아야 합니다(`image/jpeg` → `jpg`·`jpeg`, `image/png` → `png`, `image/webp` → `webp`). 같은 요청 안에서 중복 불가 |
+| `storageKey` | `media/{UUID}.{확장자}`. UUID는 소문자 36자 표준 형식. 확장자는 `mimeType`과 맞아야 합니다(`image/jpeg` → `jpg`, `image/png` → `png`, `image/webp` → `webp`). 같은 요청 안에서 중복 불가 |
 | `originalFileName` | 1~255자. 주소에는 넣지 않습니다(MED-NFR-03) |
 | `mimeType` | `image/jpeg`, `image/png`, `image/webp` |
 | `fileSize` | 1바이트 ~ 10MB(10,485,760바이트) |
