@@ -293,7 +293,7 @@ Gateway 인증 헤더(`X-User-Id`, `X-Account-Type`)를 쓰지 않으며, 서비
 
 ### 로컬 Kafka
 
-- local 프로필은 `localhost:9092,localhost:9094,localhost:9096`에 접속합니다(환경변수 `KAFKA_BOOTSTRAP_SERVERS`). 그 밖의 프로필은 `KAFKA_BOOTSTRAP_SERVERS`(기본 `localhost:9092`)를 씁니다. aws 프로필은 서버에 Kafka가 아직 없어 수신을 꺼 두었습니다(`spring.kafka.listener.auto-startup: false`). Kafka를 붙이면 이 줄을 지웁니다.
+- local 프로필은 `localhost:9092,localhost:9094,localhost:9096`에 접속합니다(환경변수 `KAFKA_BOOTSTRAP_SERVERS`). 그 밖의 프로필은 `KAFKA_BOOTSTRAP_SERVERS`(기본 `localhost:9092`)를 씁니다. aws 프로필도 수신이 켜져 있으니 서버 env 파일(`/home/ubuntu/env/media.env`)에 `KAFKA_BOOTSTRAP_SERVERS`를 넣어야 합니다.
 - 토픽이 없으면 만듭니다.
 
   ```bash
