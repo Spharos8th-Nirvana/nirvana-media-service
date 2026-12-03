@@ -79,9 +79,6 @@ spring:
   config:
     activate:
       on-profile: aws
-  kafka:
-    listener:
-      auto-startup: false   # 서버에 아직 Kafka 없음(auth 서비스와 같음). Kafka 연결되면 삭제
   datasource:
     # 서버 env 파일에서 받음 (/home/ubuntu/env/media.env)
     url: ${DB_URL}
