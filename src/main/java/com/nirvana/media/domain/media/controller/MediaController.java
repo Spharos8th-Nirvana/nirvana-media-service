@@ -11,8 +11,8 @@ import org.springframework.web.bind.annotation.RestController;
 import com.nirvana.media.domain.media.dto.RegisterMediaRequest;
 import com.nirvana.media.domain.media.dto.RegisterMediaResponse;
 import com.nirvana.media.domain.media.service.MediaService;
-import com.nirvana.media.global.auth.CurrentRequester;
-import com.nirvana.media.global.auth.Requester;
+import com.nirvana.media.global.auth.CurrentAccount;
+import com.nirvana.media.global.auth.LoginAccount;
 import com.nirvana.media.global.response.ApiResponse;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -38,9 +38,9 @@ public class MediaController {
 			+ "(MED-UPL-01 ~ MED-UPL-05)")
 	@PostMapping("/api/v1/media")
 	public ResponseEntity<ApiResponse<List<RegisterMediaResponse>>> registerMedia(
-		@Parameter(hidden = true) @CurrentRequester Requester requester,
+		@Parameter(hidden = true) @LoginAccount CurrentAccount account,
 		@Valid @RequestBody RegisterMediaRequest request) {
-		List<RegisterMediaResponse> response = mediaService.registerMedia(requester, request);
+		List<RegisterMediaResponse> response = mediaService.registerMedia(account, request);
 		return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(response));
 	}
 }

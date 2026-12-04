@@ -21,7 +21,7 @@ import com.nirvana.media.domain.media.dto.RegisterMediaResponse;
 import com.nirvana.media.domain.media.entity.Media;
 import com.nirvana.media.domain.media.entity.MediaMimeType;
 import com.nirvana.media.domain.media.repository.MediaRepository;
-import com.nirvana.media.global.auth.Requester;
+import com.nirvana.media.global.auth.CurrentAccount;
 import com.nirvana.media.global.exception.BusinessException;
 import com.nirvana.media.global.exception.ErrorCode;
 
@@ -40,8 +40,8 @@ public class MediaService {
 	// 이미 저장된 파일 조회 → 새 파일만 TEMP로 저장 → 요청 순서대로 응답. (MED-UPL-01 ~ MED-UPL-05)
 	// 응답을 못 받은 프론트가 같은 값으로 다시 보내도 같은 결과가 나오게, 본인이 같은 경로로 저장한 파일은 그대로 돌려준다.
 	@Transactional
-	public List<RegisterMediaResponse> registerMedia(Requester requester, RegisterMediaRequest request) {
-		UUID uploaderUuid = requester.accountUuid();
+	public List<RegisterMediaResponse> registerMedia(CurrentAccount account, RegisterMediaRequest request) {
+		UUID uploaderUuid = account.accountId();
 		List<MediaFile> files = request.files();
 		Map<UUID, Media> registered = getMediaByUuid(files.stream().map(MediaFile::extractMediaUuid).toList());
 		files.stream()
