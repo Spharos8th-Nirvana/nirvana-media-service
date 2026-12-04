@@ -26,11 +26,12 @@ import org.springframework.test.web.servlet.ResultActions;
 import com.nirvana.media.domain.media.dto.RegisterMediaResponse;
 import com.nirvana.media.domain.media.entity.MediaStatus;
 import com.nirvana.media.domain.media.service.MediaService;
+import com.nirvana.media.global.auth.InternalAuthTestSupport;
 import com.nirvana.media.global.auth.Requester;
 import com.nirvana.media.global.exception.BusinessException;
 import com.nirvana.media.global.exception.ErrorCode;
 
-@WebMvcTest(MediaController.class)
+@WebMvcTest(controllers = MediaController.class, properties = InternalAuthTestSupport.SECRET_PROPERTY)
 class MediaControllerTest {
 
 	private static final String URL = "/api/v1/media";
@@ -62,6 +63,7 @@ class MediaControllerTest {
 
 	private ResultActions call(String accountType, String body) throws Exception {
 		return mockMvc.perform(post(URL)
+			.header(InternalAuthTestSupport.HEADER, InternalAuthTestSupport.SECRET)
 			.header("X-User-Id", USER)
 			.header("X-Account-Type", accountType)
 			.contentType(MediaType.APPLICATION_JSON)
