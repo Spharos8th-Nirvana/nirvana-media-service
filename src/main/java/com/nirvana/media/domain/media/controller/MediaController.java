@@ -36,6 +36,8 @@ public class MediaController {
 			+ "같은 uuid가 남의 파일·다른 경로·삭제된 파일이면 아무것도 저장하지 않고 409 MEDIA_ALREADY_EXISTS. S3와 대조하지 않는다. "
 			+ "응답 순서는 요청 순서와 같다. 로그인한 모든 계정(USER, OPERATOR, ADMIN)이 호출할 수 있다. 인증 헤더가 없거나 틀리면 401. "
 			+ "(MED-UPL-01 ~ MED-UPL-05)")
+	// 공통 응답 클래스 ApiResponse와 이름이 같아 Swagger 애너테이션은 전체 이름으로 쓴다.
+	@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201", description = "저장 성공")
 	@PostMapping("/api/v1/media")
 	public ResponseEntity<ApiResponse<List<RegisterMediaResponse>>> registerMedia(
 		@Parameter(hidden = true) @LoginAccount CurrentAccount account,
