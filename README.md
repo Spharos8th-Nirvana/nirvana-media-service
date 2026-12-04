@@ -25,6 +25,13 @@
 - 기본 local 프로필은 Config Server 없이 시작하며 Swagger UI를 활성화합니다.
 - 다른 프로필에서는 API 문서와 Swagger UI가 기본으로 비활성화됩니다.
 
+### 내부 인증 시크릿 (`INTERNAL_TOKEN_SECRET`)
+
+- 게이트웨이가 `X-Internal-Token`에 넣는 값과 **같은 값**을 32자 이상으로 넣습니다. 없거나 32자 미만이면 앱이 시작하지 않습니다.
+- 로컬: `.env`에 넣고(커밋 금지) 환경변수로 불러 실행합니다. 예: `set -a; source .env; set +a; ./gradlew bootRun`
+- 서버: env 파일(`/home/ubuntu/env/media.env`)에 넣습니다.
+- 테스트는 `InternalAuthTestSupport`의 가짜 값을 씁니다.
+
 ### 로컬 DB (MySQL)
 
 local 프로필은 `localhost:13309`의 `nirvana_media` 스키마에 접속합니다. 아래 값은 로컬 전용 기본값입니다.
@@ -131,10 +138,14 @@ com.nirvana.media
 ### 요청자 정보 (`global/auth`)
 
 - Gateway가 JWT를 검증한 뒤 넣어 준 `X-User-Id`(계정 UUID), `X-Account-Type`(`USER`, `OPERATOR`, `ADMIN`)을 읽습니다.
-- 컨트롤러에서 `@CurrentRequester Requester requester`로 받습니다. 헤더가 없거나 형식이 틀리면 401 `UNAUTHORIZED`입니다.
+- 공통 내부 인증 필터(`InternalAuthFilter`, nirvana-internal-auth-filter 복사)가 먼저 `X-Internal-Token`을 확인합니다.
+  - 세 헤더가 모두 없으면 비로그인으로 통과합니다. `/internal/**` 서비스 간 호출도 헤더 없이 옵니다.
+  - 시크릿이 없거나 다름, 신원 헤더가 하나만 있거나 형식이 틀리면 401 `INVALID_INTERNAL_TOKEN`입니다.
+  - `/actuator/**`, `/v3/api-docs/**`, `/swagger-ui/**`는 검사하지 않습니다.
+- 컨트롤러에서 `@CurrentRequester Requester requester`로 받습니다. 헤더가 없으면 401 `UNAUTHORIZED`입니다.
 - ADMIN만 부를 수 있는 API는 컨트롤러나 메서드에 `@AdminOnly`를 붙입니다. ADMIN이 아니면 Service 호출 전에 403 `FORBIDDEN`입니다.
 - 업로드한 사람(`createdBy`)에는 요청 본문의 값이 아니라 `Requester`의 UUID를 넘깁니다. (MED-UPL-05)
-- local 프로필의 Swagger UI에서는 Authorize 버튼으로 두 헤더를 넣고 호출합니다.
+- local 프로필의 Swagger UI에서는 Authorize 버튼으로 두 헤더를 넣고 호출합니다. 지금은 `X-Internal-Token` 입력 칸이 없어 두 헤더를 넣으면 401 `INVALID_INTERNAL_TOKEN`입니다. 로그인 API는 게이트웨이를 거치거나 curl로 세 헤더를 넣어 확인합니다.
 
 ## API
 
@@ -194,7 +205,8 @@ com.nirvana.media
 
 - 오류
   - 입력값 검증 실패 400 `VALIDATION_FAILED`(+`details`). 예: `files[0].storageKey`, `files[0].extensionMatchingMimeType`, `files[0].mimeTypeAllowed`, `files[0].fileSize`, `storageKeysUnique`
-  - 인증 헤더 없음·형식 오류 401 `UNAUTHORIZED`
+  - 인증 헤더 없음 401 `UNAUTHORIZED`
+  - 내부 시크릿 없음·불일치, 인증 헤더 형식 오류 401 `INVALID_INTERNAL_TOKEN`
   - 같은 uuid가 남의 파일·다른 경로·삭제된 파일이면 409 `MEDIA_ALREADY_EXISTS`. 이때 요청의 파일은 하나도 저장하지 않습니다
 - 다시 보내기: 본인이 같은 경로로 이미 저장한 파일은 오류 없이 저장된 값을 돌려줍니다(201). 응답을 못 받았거나 5xx면 같은 값으로 다시 보내면 됩니다
 
