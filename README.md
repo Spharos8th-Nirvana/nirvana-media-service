@@ -142,10 +142,10 @@ com.nirvana.media
   - 세 헤더가 모두 없으면 비로그인으로 통과합니다. `/internal/**` 서비스 간 호출도 헤더 없이 옵니다.
   - 시크릿이 없거나 다름, 신원 헤더가 하나만 있거나 형식이 틀리면 401 `INVALID_INTERNAL_TOKEN`입니다.
   - `/actuator/**`, `/v3/api-docs/**`, `/swagger-ui/**`는 검사하지 않습니다.
-- 컨트롤러에서 `@CurrentRequester Requester requester`로 받습니다. 헤더가 없으면 401 `UNAUTHORIZED`입니다.
-- ADMIN만 부를 수 있는 API는 컨트롤러나 메서드에 `@AdminOnly`를 붙입니다. ADMIN이 아니면 Service 호출 전에 403 `FORBIDDEN`입니다.
-- 업로드한 사람(`createdBy`)에는 요청 본문의 값이 아니라 `Requester`의 UUID를 넘깁니다. (MED-UPL-05)
-- local 프로필의 Swagger UI에서는 Authorize 버튼으로 두 헤더를 넣고 호출합니다. 지금은 `X-Internal-Token` 입력 칸이 없어 두 헤더를 넣으면 401 `INVALID_INTERNAL_TOKEN`입니다. 로그인 API는 게이트웨이를 거치거나 curl로 세 헤더를 넣어 확인합니다.
+- 컨트롤러에서 `@LoginAccount CurrentAccount account`로 받습니다. 헤더가 없으면 401 `UNAUTHORIZED`입니다. 비로그인도 받는 API는 `@LoginAccount(required = false)`로 받고, 비로그인이면 `null`입니다.
+- 계정 유형을 제한하는 API는 컨트롤러나 메서드에 `@RequireAccountType(AccountType.ADMIN)`처럼 붙입니다. 유형이 다르면 Service 호출 전에 403 `FORBIDDEN`입니다.
+- 업로드한 사람(`createdBy`)에는 요청 본문의 값이 아니라 `CurrentAccount.accountId()`를 넘깁니다. (MED-UPL-05)
+- local 프로필의 Swagger UI에서는 Authorize 버튼으로 `X-Internal-Token`(로컬 `INTERNAL_TOKEN_SECRET` 값), `X-User-Id`, `X-Account-Type`을 넣고 호출합니다.
 
 ## API
 

@@ -25,7 +25,7 @@ import com.nirvana.media.domain.media.entity.MediaStatus;
 import com.nirvana.media.domain.media.entity.MediaType;
 import com.nirvana.media.domain.media.repository.MediaRepository;
 import com.nirvana.media.global.auth.AccountType;
-import com.nirvana.media.global.auth.Requester;
+import com.nirvana.media.global.auth.CurrentAccount;
 import com.nirvana.media.global.exception.BusinessException;
 import com.nirvana.media.global.exception.ErrorCode;
 
@@ -35,7 +35,7 @@ class MediaServiceRegisterTest {
 
 	private MediaRepository repository;
 	private MediaService service;
-	private final Requester requester = new Requester(UUID.randomUUID(), AccountType.USER);
+	private final CurrentAccount account = new CurrentAccount(UUID.randomUUID(), AccountType.USER, null);
 
 	@BeforeEach
 	void setUp() {
@@ -57,7 +57,7 @@ class MediaServiceRegisterTest {
 		UUID a = UUID.randomUUID(), b = UUID.randomUUID();
 		given(repository.saveAllAndFlush(anyList())).willAnswer(invocation -> invocation.getArgument(0));
 
-		List<RegisterMediaResponse> response = service.registerMedia(requester,
+		List<RegisterMediaResponse> response = service.registerMedia(account,
 			new RegisterMediaRequest(List.of(file(a, "jpg", "image/jpeg"), file(b, "webp", "image/webp"))));
 
 		assertThat(response).extracting(RegisterMediaResponse::mediaUuid, RegisterMediaResponse::mediaUrl,
@@ -73,7 +73,7 @@ class MediaServiceRegisterTest {
 		assertThat(first.getMediaType()).isEqualTo(MediaType.IMAGE);
 		assertThat(first.getOriginalFileName()).isEqualTo("원본.jpg");
 		assertThat(first.getFileSize()).isEqualTo(12345L);
-		assertThat(first.getCreatedBy()).isEqualTo(requester.accountUuid());
+		assertThat(first.getCreatedBy()).isEqualTo(account.accountId());
 		assertThat(first.isDeleted()).isFalse();
 		verify(repository).findAllByUuidIn(List.of(a, b));
 	}
@@ -85,7 +85,7 @@ class MediaServiceRegisterTest {
 	}
 
 	private void assertAlreadyExists(RegisterMediaRequest request) {
-		assertThatThrownBy(() -> service.registerMedia(requester, request))
+		assertThatThrownBy(() -> service.registerMedia(account, request))
 			.isInstanceOf(BusinessException.class)
 			.extracting(exception -> ((BusinessException)exception).getErrorCode())
 			.isEqualTo(ErrorCode.MEDIA_ALREADY_EXISTS);
@@ -96,9 +96,9 @@ class MediaServiceRegisterTest {
 	void 본인이_같은_값으로_다시_보내면_저장하지_않고_저장된_파일을_돌려준다() {
 		UUID a = UUID.randomUUID();
 		given(repository.findAllByUuidIn(List.of(a)))
-			.willReturn(List.of(registered(a, "png", "image/png", requester.accountUuid())));
+			.willReturn(List.of(registered(a, "png", "image/png", account.accountId())));
 
-		List<RegisterMediaResponse> response = service.registerMedia(requester,
+		List<RegisterMediaResponse> response = service.registerMedia(account,
 			new RegisterMediaRequest(List.of(file(a, "png", "image/png"))));
 
 		assertThat(response).extracting(RegisterMediaResponse::mediaUuid, RegisterMediaResponse::status)
@@ -110,10 +110,10 @@ class MediaServiceRegisterTest {
 	void 저장된_파일과_새_파일이_섞이면_새_파일만_저장하고_요청_순서대로_돌려준다() {
 		UUID a = UUID.randomUUID(), b = UUID.randomUUID();
 		given(repository.findAllByUuidIn(List.of(a, b)))
-			.willReturn(List.of(registered(b, "png", "image/png", requester.accountUuid())));
+			.willReturn(List.of(registered(b, "png", "image/png", account.accountId())));
 		given(repository.saveAllAndFlush(anyList())).willAnswer(invocation -> invocation.getArgument(0));
 
-		List<RegisterMediaResponse> response = service.registerMedia(requester,
+		List<RegisterMediaResponse> response = service.registerMedia(account,
 			new RegisterMediaRequest(List.of(file(a, "jpg", "image/jpeg"), file(b, "png", "image/png"))));
 
 		assertThat(response).extracting(RegisterMediaResponse::mediaUuid).containsExactly(a, b);
@@ -136,7 +136,7 @@ class MediaServiceRegisterTest {
 	void 같은_uuid가_다른_경로로_저장돼_있으면_409다() {
 		UUID a = UUID.randomUUID();
 		given(repository.findAllByUuidIn(List.of(a)))
-			.willReturn(List.of(registered(a, "png", "image/png", requester.accountUuid())));
+			.willReturn(List.of(registered(a, "png", "image/png", account.accountId())));
 
 		assertAlreadyExists(new RegisterMediaRequest(List.of(file(a, "jpg", "image/jpeg"))));
 	}
@@ -144,8 +144,8 @@ class MediaServiceRegisterTest {
 	@Test
 	void 같은_uuid가_삭제된_파일이면_409다() {
 		UUID a = UUID.randomUUID();
-		Media deleted = registered(a, "png", "image/png", requester.accountUuid());
-		deleted.markDeleted(requester.accountUuid());
+		Media deleted = registered(a, "png", "image/png", account.accountId());
+		deleted.markDeleted(account.accountId());
 		given(repository.findAllByUuidIn(List.of(a))).willReturn(List.of(deleted));
 
 		assertAlreadyExists(new RegisterMediaRequest(List.of(file(a, "png", "image/png"))));
@@ -155,7 +155,7 @@ class MediaServiceRegisterTest {
 	void 확인_뒤_같은_uuid가_먼저_저장돼_유니크_키에_걸리면_409다() {
 		given(repository.saveAllAndFlush(anyList())).willThrow(new DataIntegrityViolationException("UK_media_uuid"));
 
-		assertThatThrownBy(() -> service.registerMedia(requester,
+		assertThatThrownBy(() -> service.registerMedia(account,
 			new RegisterMediaRequest(List.of(file(UUID.randomUUID(), "jpg", "image/jpeg")))))
 			.isInstanceOf(BusinessException.class)
 			.extracting(exception -> ((BusinessException)exception).getErrorCode())

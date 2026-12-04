@@ -25,7 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.nirvana.media.global.response.ApiResponse;
 
-// 공통 내부 인증 필터가 기존 Requester·@AdminOnly 처리와 함께 동작하는지 확인한다. 막힌 응답의 traceId까지 보려고 트레이싱 설정을 가져온다.
+// 공통 내부 인증 필터와 @LoginAccount·@RequireAccountType 처리를 함께 확인한다. 막힌 응답의 traceId까지 보려고 트레이싱 설정을 가져온다.
 @WebMvcTest(controllers = InternalAuthFilterWebMvcTest.TestController.class,
 	properties = InternalAuthTestSupport.SECRET_PROPERTY)
 @Import(InternalAuthFilterWebMvcTest.TestController.class)
@@ -106,21 +106,21 @@ class InternalAuthFilterWebMvcTest {
 	}
 
 	@Test
-	void AdminOnly_API에_ADMIN은_통과한다() throws Exception {
+	void ADMIN_전용_API에_ADMIN은_통과한다() throws Exception {
 		mockMvc.perform(withSecret(as("ADMIN", get(ADMIN_URL))))
 			.andExpect(status().isOk());
 	}
 
 	@ParameterizedTest
 	@ValueSource(strings = {"USER", "OPERATOR"})
-	void AdminOnly_API에_ADMIN이_아니면_403_FORBIDDEN이다(String accountType) throws Exception {
+	void ADMIN_전용_API에_ADMIN이_아니면_403_FORBIDDEN이다(String accountType) throws Exception {
 		mockMvc.perform(withSecret(as(accountType, get(ADMIN_URL))))
 			.andExpect(status().isForbidden())
 			.andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
 	}
 
 	@Test
-	void AdminOnly_API에_헤더가_없으면_401_UNAUTHORIZED다() throws Exception {
+	void ADMIN_전용_API에_헤더가_없으면_401_UNAUTHORIZED다() throws Exception {
 		mockMvc.perform(get(ADMIN_URL))
 			.andExpect(status().isUnauthorized())
 			.andExpect(jsonPath("$.error.code").value("UNAUTHORIZED"));
@@ -154,11 +154,11 @@ class InternalAuthFilterWebMvcTest {
 	static class TestController {
 
 		@GetMapping(URL)
-		ApiResponse<String> requester(@CurrentRequester Requester requester) {
-			return ApiResponse.success(requester.accountUuid().toString());
+		ApiResponse<String> account(@LoginAccount CurrentAccount account) {
+			return ApiResponse.success(account.accountId().toString());
 		}
 
-		@AdminOnly
+		@RequireAccountType(AccountType.ADMIN)
 		@GetMapping(ADMIN_URL)
 		ApiResponse<String> admin() {
 			return ApiResponse.success("ok");

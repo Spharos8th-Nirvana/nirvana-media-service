@@ -27,7 +27,7 @@ import com.nirvana.media.domain.media.dto.RegisterMediaResponse;
 import com.nirvana.media.domain.media.entity.MediaStatus;
 import com.nirvana.media.domain.media.service.MediaService;
 import com.nirvana.media.global.auth.InternalAuthTestSupport;
-import com.nirvana.media.global.auth.Requester;
+import com.nirvana.media.global.auth.CurrentAccount;
 import com.nirvana.media.global.exception.BusinessException;
 import com.nirvana.media.global.exception.ErrorCode;
 
@@ -87,9 +87,9 @@ class MediaControllerTest {
 			.andExpect(jsonPath("$.data[0].status").value("TEMP"))
 			.andExpect(jsonPath("$.data[1].mediaUuid").value(b.toString()));
 
-		ArgumentCaptor<Requester> requester = ArgumentCaptor.forClass(Requester.class);
-		verify(mediaService).registerMedia(requester.capture(), any());
-		assertThat(requester.getValue().accountUuid()).isEqualTo(UUID.fromString(USER));
+		ArgumentCaptor<CurrentAccount> account = ArgumentCaptor.forClass(CurrentAccount.class);
+		verify(mediaService).registerMedia(account.capture(), any());
+		assertThat(account.getValue().accountId()).isEqualTo(UUID.fromString(USER));
 	}
 
 	@Test
