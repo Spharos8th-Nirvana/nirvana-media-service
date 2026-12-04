@@ -11,8 +11,8 @@ import org.springframework.web.bind.annotation.RestController;
 import com.nirvana.media.domain.media.dto.RegisterMediaRequest;
 import com.nirvana.media.domain.media.dto.RegisterMediaResponse;
 import com.nirvana.media.domain.media.service.MediaService;
-import com.nirvana.media.global.auth.CurrentRequester;
-import com.nirvana.media.global.auth.Requester;
+import com.nirvana.media.global.auth.CurrentAccount;
+import com.nirvana.media.global.auth.LoginAccount;
 import com.nirvana.media.global.response.ApiResponse;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -36,11 +36,13 @@ public class MediaController {
 			+ "같은 uuid가 남의 파일·다른 경로·삭제된 파일이면 아무것도 저장하지 않고 409 MEDIA_ALREADY_EXISTS. S3와 대조하지 않는다. "
 			+ "응답 순서는 요청 순서와 같다. 로그인한 모든 계정(USER, OPERATOR, ADMIN)이 호출할 수 있다. 인증 헤더가 없거나 틀리면 401. "
 			+ "(MED-UPL-01 ~ MED-UPL-05)")
+	// 공통 응답 클래스 ApiResponse와 이름이 같아 Swagger 애너테이션은 전체 이름으로 쓴다.
+	@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201", description = "저장 성공")
 	@PostMapping("/api/v1/media")
 	public ResponseEntity<ApiResponse<List<RegisterMediaResponse>>> registerMedia(
-		@Parameter(hidden = true) @CurrentRequester Requester requester,
+		@Parameter(hidden = true) @LoginAccount CurrentAccount account,
 		@Valid @RequestBody RegisterMediaRequest request) {
-		List<RegisterMediaResponse> response = mediaService.registerMedia(requester, request);
+		List<RegisterMediaResponse> response = mediaService.registerMedia(account, request);
 		return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(response));
 	}
 }

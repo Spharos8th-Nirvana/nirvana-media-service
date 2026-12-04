@@ -24,9 +24,10 @@ import org.springframework.test.web.servlet.ResultActions;
 import com.nirvana.media.domain.media.dto.AttachabilityCheckResponse;
 import com.nirvana.media.domain.media.dto.AttachabilityCheckResponse.MediaAttachability;
 import com.nirvana.media.domain.media.service.MediaService;
+import com.nirvana.media.global.auth.InternalAuthTestSupport;
 import com.nirvana.media.global.exception.ErrorCode;
 
-@WebMvcTest(InternalMediaController.class)
+@WebMvcTest(controllers = InternalMediaController.class, properties = InternalAuthTestSupport.SECRET_PROPERTY)
 class InternalMediaControllerTest {
 
 	private static final String URL = "/internal/v1/media/attachability-checks";
