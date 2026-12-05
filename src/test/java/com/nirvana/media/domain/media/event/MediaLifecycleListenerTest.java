@@ -78,6 +78,13 @@ class MediaLifecycleListenerTest {
 	}
 
 	@Test
+	void producer가_없어도_처리한다() {
+		listener.receive(record(validJson().replace("\"producer\":\"community-service\",", "")));
+
+		verify(mediaEventService).attach(any());
+	}
+
+	@Test
 	void 모르는_필드가_더_있어도_처리한다() {
 		listener.receive(record(validJson().replace("{\"eventId\"", "{\"extra\":1,\"eventId\"")));
 
@@ -112,9 +119,35 @@ class MediaLifecycleListenerTest {
 			json("MediaAttached", "[null]", "\"" + ACTOR_UUID + "\""),
 			json("MediaAttached", "[\"" + MEDIA_UUID + "\"]", "null"),
 			validJson().replace("\"eventId\":\"" + EVENT_ID + "\",", ""),
-			validJson().replace("\"occurredAt\":\"2026-12-05T03:10:00Z\"", "\"occurredAt\":null"));
+			validJson().replace("\"occurredAt\":\"2026-12-05T03:10:00Z\"", "\"occurredAt\":null"),
+			validJson().replace("\"schemaVersion\":1,", ""),
+			validJson().replace("\"ownerType\":\"POST\",", ""));
 
 		invalid.forEach(value -> listener.receive(record(value)));
+
+		verifyNoInteractions(mediaEventService);
+	}
+
+	@Test
+	void schemaVersion이_1이_아니면_버린다() {
+		listener.receive(record(validJson().replace("\"schemaVersion\":1", "\"schemaVersion\":2")));
+
+		verifyNoInteractions(mediaEventService);
+	}
+
+	@Test
+	void payload가_없으면_버린다() {
+		String value = validJson();
+		listener.receive(record(value.substring(0, value.indexOf(",\n\"payload\"")) + "}"));
+		listener.receive(record(value.replaceAll("\"payload\":\\{.*}}", "\"payload\":null}")));
+
+		verifyNoInteractions(mediaEventService);
+	}
+
+	@Test
+	void actorType이_없거나_모르는_값이면_버린다() {
+		listener.receive(record(validJson().replace(",\"actorType\":\"USER\"", "")));
+		listener.receive(record(validJson().replace("\"actorType\":\"USER\"", "\"actorType\":\"GUEST\"")));
 
 		verifyNoInteractions(mediaEventService);
 	}
