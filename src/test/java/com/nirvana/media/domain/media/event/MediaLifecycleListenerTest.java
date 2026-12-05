@@ -21,6 +21,7 @@ import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import com.nirvana.media.domain.media.service.MediaEventService;
+import com.nirvana.media.global.auth.AccountType;
 
 import tools.jackson.databind.json.JsonMapper;
 
@@ -46,8 +47,9 @@ class MediaLifecycleListenerTest {
 
 	private static String json(String eventType, String mediaUuids, String actorUuid) {
 		return """
-			{"eventId":"%s","eventType":"%s","mediaUuids":%s,"ownerType":"POST","ownerUuid":"%s",
-			"actorUuid":%s,"occurredAt":"2026-11-30T12:00:00Z"}
+			{"eventId":"%s","eventType":"%s","schemaVersion":1,"occurredAt":"2026-12-05T03:10:00Z",
+			"producer":"community-service","traceparent":null,
+			"payload":{"mediaUuids":%s,"ownerType":"POST","ownerUuid":"%s","actorUuid":%s,"actorType":"USER"}}
 			""".formatted(EVENT_ID, eventType, mediaUuids, OWNER_UUID, actorUuid);
 	}
 
@@ -56,23 +58,28 @@ class MediaLifecycleListenerTest {
 	}
 
 	@Test
-	void MediaAttached를_받으면_계약대로_읽어_붙음_처리로_넘긴다() {
+	void MediaAttached_봉투를_받으면_계약대로_읽어_붙음_처리로_넘긴다() {
 		listener.receive(record(validJson()));
 
 		ArgumentCaptor<MediaLifecycleEvent> captor = ArgumentCaptor.forClass(MediaLifecycleEvent.class);
 		verify(mediaEventService).attach(captor.capture());
 		MediaLifecycleEvent event = captor.getValue();
 		assertThat(event.eventId()).isEqualTo(UUID.fromString(EVENT_ID));
-		assertThat(event.mediaUuids()).containsExactly(UUID.fromString(MEDIA_UUID));
-		assertThat(event.ownerType()).isEqualTo("POST");
-		assertThat(event.ownerUuid()).isEqualTo(UUID.fromString(OWNER_UUID));
-		assertThat(event.actorUuid()).isEqualTo(UUID.fromString(ACTOR_UUID));
-		assertThat(event.occurredAt()).isEqualTo(Instant.parse("2026-11-30T12:00:00Z"));
+		assertThat(event.schemaVersion()).isEqualTo(1);
+		assertThat(event.occurredAt()).isEqualTo(Instant.parse("2026-12-05T03:10:00Z"));
+		assertThat(event.producer()).isEqualTo("community-service");
+		assertThat(event.traceparent()).isNull();
+		MediaLifecycleEvent.Payload payload = event.payload();
+		assertThat(payload.mediaUuids()).containsExactly(UUID.fromString(MEDIA_UUID));
+		assertThat(payload.ownerType()).isEqualTo("POST");
+		assertThat(payload.ownerUuid()).isEqualTo(UUID.fromString(OWNER_UUID));
+		assertThat(payload.actorUuid()).isEqualTo(UUID.fromString(ACTOR_UUID));
+		assertThat(payload.actorType()).isEqualTo(AccountType.USER);
 	}
 
 	@Test
 	void 모르는_필드가_더_있어도_처리한다() {
-		listener.receive(record(validJson().replace("{", "{\"schemaVersion\":1,")));
+		listener.receive(record(validJson().replace("{\"eventId\"", "{\"extra\":1,\"eventId\"")));
 
 		verify(mediaEventService).attach(any());
 	}
@@ -105,7 +112,7 @@ class MediaLifecycleListenerTest {
 			json("MediaAttached", "[null]", "\"" + ACTOR_UUID + "\""),
 			json("MediaAttached", "[\"" + MEDIA_UUID + "\"]", "null"),
 			validJson().replace("\"eventId\":\"" + EVENT_ID + "\",", ""),
-			validJson().replace("\"occurredAt\":\"2026-11-30T12:00:00Z\"", "\"occurredAt\":null"));
+			validJson().replace("\"occurredAt\":\"2026-12-05T03:10:00Z\"", "\"occurredAt\":null"));
 
 		invalid.forEach(value -> listener.receive(record(value)));
 
