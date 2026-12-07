@@ -45,6 +45,8 @@ media:
   lifecycle-topic: ${MEDIA_LIFECYCLE_TOPIC:nirvana.media.media-lifecycle}
   # 처리하지 못한 메시지를 보내는 DLT. 이름 규칙 nirvana.dlt.{소비 그룹} (MED-NFR-04)
   lifecycle-dlt-topic: ${MEDIA_LIFECYCLE_DLT_TOPIC:nirvana.dlt.nirvana-media}
+  # 앱이 만드는 원본·DLT 토픽의 복제 수. 공용 서버는 3
+  kafka-replication-factor: ${KAFKA_REPLICATION_FACTOR:1}
 ---
 spring:
   config:
@@ -79,6 +81,8 @@ springdoc:
 media:
   # 로컬은 LocalStack 주소. 커뮤니티 local의 community.media.cdn-base-url과 같아야 한다. (MED-NFR-06)
   cdn-base-url: ${MEDIA_CDN_BASE_URL:http://localhost:4566/nirvana-media/}
+  # 로컬 Kafka는 브로커 3대에 min.insync.replicas=2라 복제 수 1이면 발행이 실패한다.
+  kafka-replication-factor: ${KAFKA_REPLICATION_FACTOR:3}
 ---
 spring:
   config:
