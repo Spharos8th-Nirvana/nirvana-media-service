@@ -1,5 +1,11 @@
 package com.nirvana.media.global.auth;
 
+import com.nirvana.internalauth.AccountType;
+import com.nirvana.internalauth.CurrentAccount;
+import com.nirvana.internalauth.InternalAuthFilter;
+import com.nirvana.internalauth.LoginAccount;
+import com.nirvana.internalauth.RequireAccountType;
+
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -30,6 +36,7 @@ import com.nirvana.media.global.response.ApiResponse;
 	properties = InternalAuthTestSupport.SECRET_PROPERTY)
 @Import(InternalAuthFilterWebMvcTest.TestController.class)
 @ImportAutoConfiguration({
+	com.nirvana.internalauth.InternalAuthConfiguration.class,
 	ObservationAutoConfiguration.class,
 	MicrometerTracingAutoConfiguration.class,
 	BraveAutoConfiguration.class,
@@ -153,6 +160,7 @@ class InternalAuthFilterWebMvcTest {
 	@RestController
 	static class TestController {
 
+		@com.nirvana.internalauth.RequireAccountType({com.nirvana.internalauth.AccountType.USER, com.nirvana.internalauth.AccountType.OPERATOR, com.nirvana.internalauth.AccountType.ADMIN})
 		@GetMapping(URL)
 		ApiResponse<String> account(@LoginAccount CurrentAccount account) {
 			return ApiResponse.success(account.accountId().toString());
@@ -164,6 +172,7 @@ class InternalAuthFilterWebMvcTest {
 			return ApiResponse.success("ok");
 		}
 
+		@com.nirvana.internalauth.PublicAccess
 		@GetMapping({"/actuator/health", "/v3/api-docs", "/swagger-ui/index.html"})
 		String unchecked() {
 			return "ok";
