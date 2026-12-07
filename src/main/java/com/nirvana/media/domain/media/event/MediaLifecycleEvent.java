@@ -21,10 +21,10 @@ public record MediaLifecycleEvent(
 	public static final String MEDIA_ATTACHED = "MediaAttached";
 	public static final int SUPPORTED_SCHEMA_VERSION = 1;
 
-	// actorType은 USER·OPERATOR·ADMIN 밖의 값이면 JSON 읽기에서 실패해 형식 오류가 된다.
+	// ownerType·actorType이 정한 값 밖이면 JSON 읽기에서 실패해 형식 오류가 된다.
 	public record Payload(
 		List<UUID> mediaUuids,
-		String ownerType,
+		MediaOwnerType ownerType,
 		UUID ownerUuid,
 		UUID actorUuid,
 		AccountType actorType
@@ -32,10 +32,11 @@ public record MediaLifecycleEvent(
 
 		private boolean hasRequiredFields() {
 			return mediaUuids != null && !mediaUuids.isEmpty() && mediaUuids.stream().allMatch(Objects::nonNull)
-				&& ownerType != null && !ownerType.isBlank()
+				&& ownerType != null
 				&& ownerUuid != null
 				&& actorUuid != null
-				&& actorType != null;
+				&& actorType != null
+				&& ownerType.allows(actorType);
 		}
 	}
 
