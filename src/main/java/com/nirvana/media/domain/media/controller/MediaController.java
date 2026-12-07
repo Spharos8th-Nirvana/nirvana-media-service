@@ -1,5 +1,8 @@
 package com.nirvana.media.domain.media.controller;
 
+import com.nirvana.internalauth.AccountType;
+import com.nirvana.internalauth.RequireAccountType;
+
 import java.util.List;
 
 import org.springframework.http.HttpStatus;
@@ -11,8 +14,8 @@ import org.springframework.web.bind.annotation.RestController;
 import com.nirvana.media.domain.media.dto.RegisterMediaRequest;
 import com.nirvana.media.domain.media.dto.RegisterMediaResponse;
 import com.nirvana.media.domain.media.service.MediaService;
-import com.nirvana.media.global.auth.CurrentAccount;
-import com.nirvana.media.global.auth.LoginAccount;
+import com.nirvana.internalauth.CurrentAccount;
+import com.nirvana.internalauth.LoginAccount;
 import com.nirvana.media.global.response.ApiResponse;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -23,6 +26,7 @@ import lombok.RequiredArgsConstructor;
 
 // 파일 정보 저장 API. 로그인한 모든 계정이 쓸 수 있다(ADMIN은 공지 이미지). 올린 사람은 Gateway 인증 헤더의 요청자로 정한다. (MED-UPL-05)
 @Tag(name = "미디어 업로드", description = "프론트가 S3에 올린 파일의 정보 저장")
+@RequireAccountType({AccountType.USER, AccountType.OPERATOR, AccountType.ADMIN})
 @RestController
 @RequiredArgsConstructor
 public class MediaController {

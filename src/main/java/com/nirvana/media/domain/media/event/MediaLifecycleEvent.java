@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
-import com.nirvana.media.global.auth.AccountType;
+import com.nirvana.internalauth.AccountType;
 
 // media-lifecycle 토픽 메시지. 팀 공통 봉투 안에 payload가 들고, 연결·해제는 eventType으로 나뉜다. (MED-INT-02)
 public record MediaLifecycleEvent(

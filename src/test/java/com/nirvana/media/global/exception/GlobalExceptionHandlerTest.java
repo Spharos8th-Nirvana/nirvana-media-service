@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.nirvana.media.global.auth.InternalAuthException;
+import com.nirvana.internalauth.InternalAuthException;
 import com.nirvana.media.global.response.ApiResponse;
 
 import io.micrometer.tracing.Tracer;
