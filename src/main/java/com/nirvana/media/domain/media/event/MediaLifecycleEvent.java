@@ -21,7 +21,7 @@ public record MediaLifecycleEvent(
 	public static final String MEDIA_ATTACHED = "MediaAttached";
 	public static final int SUPPORTED_SCHEMA_VERSION = 1;
 
-	// actorType은 USER·OPERATOR·ADMIN 밖의 값이면 JSON 읽기에서 실패해 버려진다.
+	// actorType은 USER·OPERATOR·ADMIN 밖의 값이면 JSON 읽기에서 실패해 형식 오류가 된다.
 	public record Payload(
 		List<UUID> mediaUuids,
 		String ownerType,
@@ -43,12 +43,15 @@ public record MediaLifecycleEvent(
 		return MEDIA_ATTACHED.equals(eventType);
 	}
 
-	// 계약에 정한 값이 모두 있고 읽을 수 있는 버전인지 본다. 아니면 처리하지 않고 버린다.
-	public boolean hasRequiredFields() {
+	// 봉투의 필수값이 있고 읽을 수 있는 버전인지 본다.
+	public boolean hasValidEnvelope() {
 		return eventId != null
 			&& eventType != null && !eventType.isBlank()
 			&& Objects.equals(schemaVersion, SUPPORTED_SCHEMA_VERSION)
-			&& occurredAt != null
-			&& payload != null && payload.hasRequiredFields();
+			&& occurredAt != null;
+	}
+
+	public boolean hasValidPayload() {
+		return payload != null && payload.hasRequiredFields();
 	}
 }

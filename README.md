@@ -263,6 +263,7 @@ Gateway 인증 헤더(`X-User-Id`, `X-Account-Type`)를 쓰지 않으며, 서비
 | Kafka 키 | `ownerType:ownerUuid` (예: `POST:11111111-2222-4333-8444-555555555555`). 같은 대상의 이벤트가 순서대로 처리되게 합니다 |
 | 값 | JSON 문자열 (UTF-8) |
 | 소비 그룹 | `nirvana-media` (환경변수 `MEDIA_KAFKA_GROUP_ID`) |
+| DLT | `nirvana.dlt.nirvana-media` (환경변수 `MEDIA_LIFECYCLE_DLT_TOPIC`). 원본과 같은 파티션 번호로 보냅니다 |
 | 이벤트 종류 | `MediaAttached`(지금 처리), `MediaDetached`(다음 작업. 지금은 로그만 남기고 무시) |
 
 ### 메시지 형식
@@ -306,15 +307,20 @@ Gateway 인증 헤더(`X-User-Id`, `X-Account-Type`)를 쓰지 않으며, 서비
 
 ### 처리 규칙 (`MediaAttached`)
 
-1. JSON 형식이 틀리거나(UUID 형식 오류, 모르는 `actorType` 포함) 필수값이 없거나 `schemaVersion`이 `1`이 아니면 warn 로그(토픽·파티션·오프셋만)를 남기고 버립니다. 재시도하지 않습니다.
-2. `eventType`이 `MediaAttached`가 아니면 info 로그를 남기고 무시합니다.
+1. 형식 오류면 재시도 없이 DLT로 보내고 warn 로그를 남깁니다.
+   - 값이 없거나 JSON이 아님(UUID 형식 오류, 모르는 `actorType` 포함)
+   - 봉투 필수값이 없거나 `schemaVersion`이 `1`이 아님
+   - `MediaAttached`인데 `payload` 필수값이 없음
+2. `eventType`이 `MediaAttached`가 아니면 info 로그를 남기고 무시합니다(커밋).
 3. 아래를 한 트랜잭션에서 합니다.
    1. `processedEvents`에 `eventId`가 있으면 아무것도 하지 않습니다(같은 이벤트 두 번 → 결과 같음, MED-ATT-03).
    2. `processedEvents`에 `eventId`, `eventType`을 기록합니다. 같은 `eventId`가 동시에 처리되면 늦은 쪽은 키 중복으로 롤백되고 조용히 끝납니다.
    3. `mediaUuids`의 파일을 한 번에 읽고 파일마다 `TEMP` → `ATTACHED`로 바꿉니다(MED-ATT-01). 이미 `ATTACHED`면 그대로 둡니다.
    4. 붙일 수 없는 파일은 error 로그(`eventId`, `mediaUuid`, 이유)를 남기고 그 파일만 건너뜁니다. 나머지 파일은 붙입니다(MED-ATT-02).
       - 없는 파일, 삭제된 파일: `MEDIA_NOT_FOUND`
-4. 그 밖의 오류(DB 장애 등)는 예외를 던져 spring-kafka 기본 재시도(10번 시도 후 로그 남기고 넘어감)에 맡깁니다. 재시도 정책·DLQ는 아직 없습니다(MED-NFR-04).
+4. 그 밖의 오류(DB 장애 등)는 1초부터 2배씩, 최대 60초 간격으로 누적 10분 동안 다시 시도합니다. 그래도 실패하면 DLT로 보내고 error 로그를 남깁니다(MED-NFR-04).
+5. 로그에는 `eventId`, `eventType`, 토픽, 파티션, 오프셋만 남기고 메시지 내용은 남기지 않습니다.
+6. DLT 메시지는 원인을 고친 뒤 원본 토픽으로 다시 보내면 됩니다. 같은 `eventId`는 한 번만 처리되므로 안전합니다.
 
 ### 로컬 Kafka
 
