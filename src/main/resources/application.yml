@@ -22,6 +22,9 @@ spring:
       enable-auto-commit: false
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    producer:  # 처리하지 못한 메시지를 DLT로 보낼 때 쓴다.
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
     listener:
       ack-mode: record  # 메시지 하나를 처리한 뒤 오프셋을 커밋한다.
 
@@ -40,6 +43,8 @@ media:
   cdn-base-url: ${MEDIA_CDN_BASE_URL:https://cdn.nirvana.com/}
   # 도메인 서비스가 MediaAttached·MediaDetached를 보내는 토픽 (MED-INT-02)
   lifecycle-topic: ${MEDIA_LIFECYCLE_TOPIC:media-lifecycle}
+  # 처리하지 못한 메시지를 보내는 DLT. 이름 규칙 nirvana.dlt.{소비 그룹} (MED-NFR-04)
+  lifecycle-dlt-topic: ${MEDIA_LIFECYCLE_DLT_TOPIC:nirvana.dlt.nirvana-media}
 ---
 spring:
   config:
