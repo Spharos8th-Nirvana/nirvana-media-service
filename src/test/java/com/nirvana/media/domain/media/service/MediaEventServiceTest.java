@@ -20,7 +20,7 @@ import com.nirvana.media.domain.media.entity.MediaStatus;
 import com.nirvana.media.domain.media.entity.MediaType;
 import com.nirvana.media.domain.media.event.MediaLifecycleEvent;
 import com.nirvana.media.domain.media.repository.MediaRepository;
-import com.nirvana.media.global.auth.AccountType;
+import com.nirvana.internalauth.AccountType;
 import com.nirvana.media.global.kafka.ProcessedEvent;
 import com.nirvana.media.global.kafka.ProcessedEventRepository;
 

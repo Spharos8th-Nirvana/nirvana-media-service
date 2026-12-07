@@ -3,7 +3,7 @@ package com.nirvana.media.global.config;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-import com.nirvana.media.global.auth.InternalAuthFilter;
+import com.nirvana.internalauth.InternalAuthFilter;
 
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;

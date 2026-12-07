@@ -21,7 +21,7 @@ import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import com.nirvana.media.domain.media.service.MediaEventService;
-import com.nirvana.media.global.auth.AccountType;
+import com.nirvana.internalauth.AccountType;
 
 import tools.jackson.databind.json.JsonMapper;
 
