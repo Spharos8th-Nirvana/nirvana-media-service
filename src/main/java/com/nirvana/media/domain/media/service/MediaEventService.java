@@ -39,7 +39,7 @@ public class MediaEventService {
 		processedEventRepository.saveAndFlush(ProcessedEvent.of(event.eventId(), event.eventType()));
 
 		Map<UUID, Media> mediaByUuid = getMediaByUuid(event);
-		event.mediaUuids().stream()
+		event.payload().mediaUuids().stream()
 			.distinct()
 			.forEach(mediaUuid -> attachMedia(event, mediaUuid, mediaByUuid.get(mediaUuid)));
 	}
@@ -57,7 +57,7 @@ public class MediaEventService {
 			return;
 		}
 		try {
-			media.attach(event.actorUuid());
+			media.attach(event.payload().actorUuid());
 		} catch (BusinessException exception) {
 			logAttachFailure(event, mediaUuid, exception.getErrorCode());
 		}
@@ -65,7 +65,7 @@ public class MediaEventService {
 
 	// 다건 조회: 이벤트에 든 파일을 한 번의 쿼리로 읽는다. 붙음 처리에서 쓴다.
 	private Map<UUID, Media> getMediaByUuid(MediaLifecycleEvent event) {
-		return mediaRepository.findAllByUuidIn(event.mediaUuids()).stream()
+		return mediaRepository.findAllByUuidIn(event.payload().mediaUuids()).stream()
 			.collect(Collectors.toMap(Media::getUuid, Function.identity()));
 	}
 

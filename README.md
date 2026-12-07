@@ -267,15 +267,23 @@ Gateway 인증 헤더(`X-User-Id`, `X-Account-Type`)를 쓰지 않으며, 서비
 
 ### 메시지 형식
 
+팀 공통 봉투(auth `EventEnvelope`와 같은 구조) 안에 `payload`가 들어 있습니다.
+
 ```json
 {
   "eventId": "0b6f7a3e-2c1d-4e5f-8a9b-1c2d3e4f5a6b",
   "eventType": "MediaAttached",
-  "mediaUuids": ["a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d", "c3d4e5f6-a7b8-4c9d-8e0f-1a2b3c4d5e6f"],
-  "ownerType": "POST",
-  "ownerUuid": "11111111-2222-4333-8444-555555555555",
-  "actorUuid": "66666666-7777-4888-9999-000000000000",
-  "occurredAt": "2026-11-30T12:00:00Z"
+  "schemaVersion": 1,
+  "occurredAt": "2026-12-05T03:10:00Z",
+  "producer": "community-service",
+  "traceparent": null,
+  "payload": {
+    "mediaUuids": ["a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d", "c3d4e5f6-a7b8-4c9d-8e0f-1a2b3c4d5e6f"],
+    "ownerType": "POST",
+    "ownerUuid": "11111111-2222-4333-8444-555555555555",
+    "actorUuid": "66666666-7777-4888-9999-000000000000",
+    "actorType": "USER"
+  }
 }
 ```
 
@@ -283,17 +291,22 @@ Gateway 인증 헤더(`X-User-Id`, `X-Account-Type`)를 쓰지 않으며, 서비
 | --- | --- | --- | --- |
 | `eventId` | UUID 문자열 | 예 | 이벤트마다 새로 만듭니다. 다시 보낼 때는 같은 값을 씁니다(중복 처리 방지 키) |
 | `eventType` | 문자열 | 예 | `MediaAttached` 또는 `MediaDetached` (대소문자 구분) |
-| `mediaUuids` | UUID 문자열 배열 | 예 | 1개 이상, `null` 원소 불가. 글 수정이면 새로 붙인 파일만 넣습니다 |
-| `ownerType` | 문자열 | 예 | 연결 대상 종류. 예: `POST`, `TEMPLE`, `PROGRAM`, `STAMP` |
-| `ownerUuid` | UUID 문자열 | 예 | 연결 대상(글·사찰 등)의 UUID |
-| `actorUuid` | UUID 문자열 | 예 | 저장한 사용자. 파일의 `updatedBy`에 남습니다 |
-| `occurredAt` | ISO 8601 UTC 문자열 | 예 | 저장한 시각. 예: `2026-11-30T12:00:00Z` |
+| `schemaVersion` | 숫자 | 예 | `1`만 받습니다 |
+| `occurredAt` | ISO 8601 UTC 문자열 | 예 | 저장한 시각. 예: `2026-12-05T03:10:00Z` |
+| `producer` | 문자열 | 아니요 | 보낸 서비스. 예: `community-service` |
+| `traceparent` | 문자열 | 아니요 | W3C Trace Context. `null` 가능 |
+| `payload` | 객체 | 예 | 아래 필드를 담습니다 |
+| `payload.mediaUuids` | UUID 문자열 배열 | 예 | 1개 이상, `null` 원소 불가. 글 수정이면 새로 붙인 파일만 넣습니다 |
+| `payload.ownerType` | 문자열 | 예 | 연결 대상 종류. 예: `POST`, `TEMPLE`, `PROGRAM`, `STAMP` |
+| `payload.ownerUuid` | UUID 문자열 | 예 | 연결 대상(글·사찰 등)의 UUID |
+| `payload.actorUuid` | UUID 문자열 | 예 | 저장한 계정. 파일의 `updatedBy`에 남습니다 |
+| `payload.actorType` | 문자열 | 예 | `USER`, `OPERATOR`, `ADMIN` 중 하나 |
 
 - 모르는 필드가 더 있어도 무시하고 처리합니다.
 
 ### 처리 규칙 (`MediaAttached`)
 
-1. JSON 형식이 틀리거나(UUID 형식 오류 포함) 필수값이 없으면 warn 로그(토픽·파티션·오프셋만)를 남기고 버립니다. 재시도하지 않습니다.
+1. JSON 형식이 틀리거나(UUID 형식 오류, 모르는 `actorType` 포함) 필수값이 없거나 `schemaVersion`이 `1`이 아니면 warn 로그(토픽·파티션·오프셋만)를 남기고 버립니다. 재시도하지 않습니다.
 2. `eventType`이 `MediaAttached`가 아니면 info 로그를 남기고 무시합니다.
 3. 아래를 한 트랜잭션에서 합니다.
    1. `processedEvents`에 `eventId`가 있으면 아무것도 하지 않습니다(같은 이벤트 두 번 → 결과 같음, MED-ATT-03).
@@ -316,7 +329,7 @@ Gateway 인증 헤더(`X-User-Id`, `X-Account-Type`)를 쓰지 않으며, 서비
 - 손으로 보내 보기: 키와 값을 `|`로 나눠 한 줄에 씁니다.
 
   ```bash
-  echo 'POST:11111111-2222-4333-8444-555555555555|{"eventId":"0b6f7a3e-2c1d-4e5f-8a9b-1c2d3e4f5a6b","eventType":"MediaAttached","mediaUuids":["<TEMP 파일 uuid>"],"ownerType":"POST","ownerUuid":"11111111-2222-4333-8444-555555555555","actorUuid":"66666666-7777-4888-9999-000000000000","occurredAt":"2026-11-30T12:00:00Z"}' \
+  echo 'POST:11111111-2222-4333-8444-555555555555|{"eventId":"0b6f7a3e-2c1d-4e5f-8a9b-1c2d3e4f5a6b","eventType":"MediaAttached","schemaVersion":1,"occurredAt":"2026-12-05T03:10:00Z","producer":"community-service","traceparent":null,"payload":{"mediaUuids":["<TEMP 파일 uuid>"],"ownerType":"POST","ownerUuid":"11111111-2222-4333-8444-555555555555","actorUuid":"66666666-7777-4888-9999-000000000000","actorType":"USER"}}' \
     | docker exec -i msa-kafka-1 /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server kafka-1:19092 \
       --topic media-lifecycle --property parse.key=true --property key.separator='|'
   ```
