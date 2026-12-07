@@ -259,11 +259,12 @@ Gateway 인증 헤더(`X-User-Id`, `X-Account-Type`)를 쓰지 않으며, 서비
 
 | 항목 | 값 |
 | --- | --- |
-| 토픽 | `media-lifecycle` (환경변수 `MEDIA_LIFECYCLE_TOPIC`) |
+| 토픽 | `nirvana.media.media-lifecycle` (환경변수 `MEDIA_LIFECYCLE_TOPIC`). 파티션 3개, 보존 7일 |
 | Kafka 키 | `ownerType:ownerUuid` (예: `POST:11111111-2222-4333-8444-555555555555`). 같은 대상의 이벤트가 순서대로 처리되게 합니다. payload의 `ownerType`, `ownerUuid`와 같아야 합니다 |
 | 값 | JSON 문자열 (UTF-8) |
 | 소비 그룹 | `nirvana-media` (환경변수 `MEDIA_KAFKA_GROUP_ID`) |
-| DLT | `nirvana.dlt.nirvana-media` (환경변수 `MEDIA_LIFECYCLE_DLT_TOPIC`). 원본과 같은 파티션 번호로 보냅니다 |
+| DLT | `nirvana.dlt.nirvana-media` (환경변수 `MEDIA_LIFECYCLE_DLT_TOPIC`). 파티션 3개, 보존 14일. 원본과 같은 파티션 번호로 보냅니다 |
+| 토픽 생성 | 앱이 뜰 때 원본·DLT 토픽이 없으면 만듭니다. 복제 수는 환경변수 `KAFKA_REPLICATION_FACTOR`(기본 1, local 프로필 3). 공용 서버는 env 파일에 `KAFKA_REPLICATION_FACTOR=3`을 넣습니다 |
 | 이벤트 종류 | `MediaAttached`(지금 처리), `MediaDetached`(다음 작업. 지금은 로그만 남기고 무시) |
 
 ### 메시지 형식
@@ -327,19 +328,14 @@ Gateway 인증 헤더(`X-User-Id`, `X-Account-Type`)를 쓰지 않으며, 서비
 ### 로컬 Kafka
 
 - local 프로필은 `localhost:9092,localhost:9094,localhost:9096`에 접속합니다(환경변수 `KAFKA_BOOTSTRAP_SERVERS`). 그 밖의 프로필은 `KAFKA_BOOTSTRAP_SERVERS`(기본 `localhost:9092`)를 씁니다. aws 프로필도 수신이 켜져 있으니 서버 env 파일(`/home/ubuntu/env/media.env`)에 `KAFKA_BOOTSTRAP_SERVERS`를 넣어야 합니다.
-- 토픽이 없으면 만듭니다.
-
-  ```bash
-  docker exec msa-kafka-1 /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka-1:19092 \
-    --create --if-not-exists --topic media-lifecycle --partitions 3 --replication-factor 3
-  ```
-
+- 토픽은 앱이 뜰 때 만들어지므로 따로 만들지 않아도 됩니다. 이미 있는 토픽은 설정을 바꾸지 않습니다.
+- local 프로필의 복제 수 기본값은 3입니다. 로컬 Kafka가 브로커 3대에 `min.insync.replicas=2`라 복제 수 1이면 발행이 실패합니다.
 - 손으로 보내 보기: 키와 값을 `|`로 나눠 한 줄에 씁니다.
 
   ```bash
   echo 'POST:11111111-2222-4333-8444-555555555555|{"eventId":"0b6f7a3e-2c1d-4e5f-8a9b-1c2d3e4f5a6b","eventType":"MediaAttached","schemaVersion":1,"occurredAt":"2026-12-05T03:10:00Z","producer":"community-service","traceparent":null,"payload":{"mediaUuids":["<TEMP 파일 uuid>"],"ownerType":"POST","ownerUuid":"11111111-2222-4333-8444-555555555555","actorUuid":"66666666-7777-4888-9999-000000000000","actorType":"USER"}}' \
     | docker exec -i msa-kafka-1 /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server kafka-1:19092 \
-      --topic media-lifecycle --property parse.key=true --property key.separator='|'
+      --topic nirvana.media.media-lifecycle --property parse.key=true --property key.separator='|'
   ```
 
 ## 개발 규칙
