@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
@@ -191,6 +192,20 @@ class MediaLifecycleListenerTest {
 		listener.receive(record("PROGRAM:" + OWNER_UUID, ownedBy("PROGRAM", "ADMIN")));
 
 		verify(mediaEventService, times(2)).attach(any());
+	}
+
+	@Test
+	void 레코드_키가_payload_대상과_다르거나_없으면_형식_오류로_던진다() {
+		List<String> keys = Arrays.asList(
+			"POST:" + UUID.randomUUID(),
+			"TEMPLE:" + OWNER_UUID,
+			OWNER_UUID,
+			null);
+
+		keys.forEach(key -> assertThatThrownBy(() -> listener.receive(record(key, validJson())))
+			.isInstanceOf(InvalidEventException.class));
+
+		verifyNoInteractions(mediaEventService);
 	}
 
 	@Test

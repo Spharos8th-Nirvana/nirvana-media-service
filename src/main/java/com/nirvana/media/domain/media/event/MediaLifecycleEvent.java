@@ -38,6 +38,10 @@ public record MediaLifecycleEvent(
 				&& actorType != null
 				&& ownerType.allows(actorType);
 		}
+
+		private String recordKey() {
+			return ownerType + ":" + ownerUuid;
+		}
 	}
 
 	public boolean isAttached() {
@@ -54,5 +58,10 @@ public record MediaLifecycleEvent(
 
 	public boolean hasValidPayload() {
 		return payload != null && payload.hasRequiredFields();
+	}
+
+	// 레코드 키 {ownerType}:{ownerUuid}가 payload의 대상과 같은지 본다. (K-09)
+	public boolean isKeyedBy(String recordKey) {
+		return payload.recordKey().equals(recordKey);
 	}
 }
