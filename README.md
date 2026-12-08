@@ -138,7 +138,7 @@ com.nirvana.media
 ### 요청자 정보 (`global/auth`)
 
 - Gateway가 JWT를 검증한 뒤 넣어 준 `X-User-Id`(계정 UUID), `X-Account-Type`(`USER`, `OPERATOR`, `ADMIN`)을 읽습니다.
-- 공통 내부 인증 필터(`InternalAuthFilter`, nirvana-internal-auth-filter 복사)가 먼저 `X-Internal-Token`을 확인합니다.
+- 공통 내부 인증 필터(`InternalAuthFilter`, nirvana-internal-auth-filter)가 먼저 `X-Internal-Token`을 확인합니다.
   - 세 헤더가 모두 없으면 비로그인으로 통과합니다. `/internal/**` 서비스 간 호출도 헤더 없이 옵니다.
   - 시크릿이 없거나 다름, 신원 헤더가 하나만 있거나 형식이 틀리면 401 `INVALID_INTERNAL_TOKEN`입니다.
   - `/actuator/**`, `/v3/api-docs/**`, `/swagger-ui/**`는 검사하지 않습니다.
@@ -259,10 +259,12 @@ Gateway 인증 헤더(`X-User-Id`, `X-Account-Type`)를 쓰지 않으며, 서비
 
 | 항목 | 값 |
 | --- | --- |
-| 토픽 | `media-lifecycle` (환경변수 `MEDIA_LIFECYCLE_TOPIC`) |
-| Kafka 키 | `ownerType:ownerUuid` (예: `POST:11111111-2222-4333-8444-555555555555`). 같은 대상의 이벤트가 순서대로 처리되게 합니다 |
+| 토픽 | `nirvana.media.media-lifecycle` (환경변수 `MEDIA_LIFECYCLE_TOPIC`). 파티션 3개, 보존 7일 |
+| Kafka 키 | `ownerType:ownerUuid` (예: `POST:11111111-2222-4333-8444-555555555555`). 같은 대상의 이벤트가 순서대로 처리되게 합니다. payload의 `ownerType`, `ownerUuid`와 같아야 합니다 |
 | 값 | JSON 문자열 (UTF-8) |
 | 소비 그룹 | `nirvana-media` (환경변수 `MEDIA_KAFKA_GROUP_ID`) |
+| DLT | `nirvana.dlt.nirvana-media` (환경변수 `MEDIA_LIFECYCLE_DLT_TOPIC`). 파티션 3개, 보존 14일. 원본과 같은 파티션 번호로 보냅니다 |
+| 토픽 생성 | 앱이 뜰 때 원본·DLT 토픽이 없으면 만듭니다. 복제 수는 환경변수 `KAFKA_REPLICATION_FACTOR`(기본 1, local 프로필 3). 공용 서버는 env 파일에 `KAFKA_REPLICATION_FACTOR=3`을 넣습니다 |
 | 이벤트 종류 | `MediaAttached`(지금 처리), `MediaDetached`(다음 작업. 지금은 로그만 남기고 무시) |
 
 ### 메시지 형식
@@ -297,43 +299,53 @@ Gateway 인증 헤더(`X-User-Id`, `X-Account-Type`)를 쓰지 않으며, 서비
 | `traceparent` | 문자열 | 아니요 | W3C Trace Context. `null` 가능 |
 | `payload` | 객체 | 예 | 아래 필드를 담습니다 |
 | `payload.mediaUuids` | UUID 문자열 배열 | 예 | 1개 이상, `null` 원소 불가. 글 수정이면 새로 붙인 파일만 넣습니다 |
-| `payload.ownerType` | 문자열 | 예 | 연결 대상 종류. 예: `POST`, `TEMPLE`, `PROGRAM`, `STAMP` |
+| `payload.ownerType` | 문자열 | 예 | 연결 대상 종류. `POST`(후기 포함), `TEMPLE`, `PROGRAM` 중 하나 |
 | `payload.ownerUuid` | UUID 문자열 | 예 | 연결 대상(글·사찰 등)의 UUID |
 | `payload.actorUuid` | UUID 문자열 | 예 | 저장한 계정. 파일의 `updatedBy`에 남습니다 |
-| `payload.actorType` | 문자열 | 예 | `USER`, `OPERATOR`, `ADMIN` 중 하나 |
+| `payload.actorType` | 문자열 | 예 | `USER`, `OPERATOR`, `ADMIN` 중 하나. `TEMPLE`, `PROGRAM`이면 `OPERATOR` 또는 `ADMIN`만 |
 
 - 모르는 필드가 더 있어도 무시하고 처리합니다.
 
 ### 처리 규칙 (`MediaAttached`)
 
-1. JSON 형식이 틀리거나(UUID 형식 오류, 모르는 `actorType` 포함) 필수값이 없거나 `schemaVersion`이 `1`이 아니면 warn 로그(토픽·파티션·오프셋만)를 남기고 버립니다. 재시도하지 않습니다.
-2. `eventType`이 `MediaAttached`가 아니면 info 로그를 남기고 무시합니다.
+1. 형식 오류면 재시도 없이 DLT로 보내고 warn 로그를 남깁니다.
+   - 값이 없거나 JSON이 아님(UUID 형식 오류, 모르는 `ownerType`·`actorType` 포함)
+   - 봉투 필수값이 없거나 `schemaVersion`이 `1`이 아님
+   - `MediaAttached`인데 `payload` 필수값이 없음
+   - `TEMPLE`, `PROGRAM`인데 `actorType`이 `USER`임
+   - 레코드 키가 없거나 `{ownerType}:{ownerUuid}`와 다름
+2. `eventType`이 `MediaAttached`가 아니면 info 로그를 남기고 무시합니다(커밋).
 3. 아래를 한 트랜잭션에서 합니다.
    1. `processedEvents`에 `eventId`가 있으면 아무것도 하지 않습니다(같은 이벤트 두 번 → 결과 같음, MED-ATT-03).
    2. `processedEvents`에 `eventId`, `eventType`을 기록합니다. 같은 `eventId`가 동시에 처리되면 늦은 쪽은 키 중복으로 롤백되고 조용히 끝납니다.
    3. `mediaUuids`의 파일을 한 번에 읽고 파일마다 `TEMP` → `ATTACHED`로 바꿉니다(MED-ATT-01). 이미 `ATTACHED`면 그대로 둡니다.
    4. 붙일 수 없는 파일은 error 로그(`eventId`, `mediaUuid`, 이유)를 남기고 그 파일만 건너뜁니다. 나머지 파일은 붙입니다(MED-ATT-02).
       - 없는 파일, 삭제된 파일: `MEDIA_NOT_FOUND`
-4. 그 밖의 오류(DB 장애 등)는 예외를 던져 spring-kafka 기본 재시도(10번 시도 후 로그 남기고 넘어감)에 맡깁니다. 재시도 정책·DLQ는 아직 없습니다(MED-NFR-04).
+4. 그 밖의 오류(DB 장애 등)는 1초부터 2배씩, 최대 60초 간격으로 누적 10분 동안 다시 시도합니다. 그래도 실패하면 DLT로 보내고 error 로그를 남깁니다(MED-NFR-04).
+5. 로그에는 `eventId`, `eventType`, 토픽, 파티션, 오프셋만 남기고 메시지 내용은 남기지 않습니다.
+6. DLT 메시지는 원인을 고친 뒤 원본 토픽으로 다시 보내면 됩니다. 같은 `eventId`는 한 번만 처리되므로 안전합니다.
 
 ### 로컬 Kafka
 
 - local 프로필은 `localhost:9092,localhost:9094,localhost:9096`에 접속합니다(환경변수 `KAFKA_BOOTSTRAP_SERVERS`). 그 밖의 프로필은 `KAFKA_BOOTSTRAP_SERVERS`(기본 `localhost:9092`)를 씁니다. aws 프로필도 수신이 켜져 있으니 서버 env 파일(`/home/ubuntu/env/media.env`)에 `KAFKA_BOOTSTRAP_SERVERS`를 넣어야 합니다.
-- 토픽이 없으면 만듭니다.
-
-  ```bash
-  docker exec msa-kafka-1 /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka-1:19092 \
-    --create --if-not-exists --topic media-lifecycle --partitions 3 --replication-factor 3
-  ```
-
+- 토픽은 앱이 뜰 때 만들어지므로 따로 만들지 않아도 됩니다. 이미 있는 토픽은 설정을 바꾸지 않습니다.
+- local 프로필의 복제 수 기본값은 3입니다. 로컬 Kafka가 브로커 3대에 `min.insync.replicas=2`라 복제 수 1이면 발행이 실패합니다.
 - 손으로 보내 보기: 키와 값을 `|`로 나눠 한 줄에 씁니다.
 
   ```bash
   echo 'POST:11111111-2222-4333-8444-555555555555|{"eventId":"0b6f7a3e-2c1d-4e5f-8a9b-1c2d3e4f5a6b","eventType":"MediaAttached","schemaVersion":1,"occurredAt":"2026-12-05T03:10:00Z","producer":"community-service","traceparent":null,"payload":{"mediaUuids":["<TEMP 파일 uuid>"],"ownerType":"POST","ownerUuid":"11111111-2222-4333-8444-555555555555","actorUuid":"66666666-7777-4888-9999-000000000000","actorType":"USER"}}' \
     | docker exec -i msa-kafka-1 /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server kafka-1:19092 \
-      --topic media-lifecycle --property parse.key=true --property key.separator='|'
+      --topic nirvana.media.media-lifecycle --property parse.key=true --property key.separator='|'
   ```
 
 ## 개발 규칙
 
 개발과 기여 방법은 [CONTRIBUTING.md](CONTRIBUTING.md)를 참고하세요.
+
+## 공통 내부 인증 패키지
+
+Gradle과 Docker 빌드는 `com.nirvana:nirvana-internal-auth-filter:0.1.0`을 GitHub Packages에서 받습니다. Actions의 `NIRVANA_PACKAGES_USER` 변수와 `NIRVANA_PACKAGES_TOKEN` Secret을 사용합니다. 로컬 빌드에서도 같은 이름의 환경변수를 사용합니다.
+
+실행 환경에는 Gateway와 같은 32자 이상의 `INTERNAL_TOKEN_SECRET`을 설정합니다. 서비스 간 `/internal/**` 요청에는 `X-Internal-Token`을 전달합니다.
+
+Media를 배포하기 전에 Community의 파일 연결 확인 요청에 `X-Internal-Token`이 포함되도록 배포합니다.

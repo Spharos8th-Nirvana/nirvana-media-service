@@ -18,6 +18,7 @@ env:
 
 jobs:
   build-and-deploy:
+    name: "media"
     runs-on: ubuntu-latest
     env:
       # 실제 배포 여부: main push 이고, 템플릿 레포 자신이 아닐 때만 true
@@ -55,6 +56,9 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
+          secrets: |
+            packages_user=${{ vars.NIRVANA_PACKAGES_USER }}
+            packages_token=${{ secrets.NIRVANA_PACKAGES_TOKEN }}
           push: ${{ env.DEPLOY == 'true' }}
           tags: ${{ env.IMAGE }}
           labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}

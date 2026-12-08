@@ -24,8 +24,8 @@ import com.nirvana.media.domain.media.entity.Media;
 import com.nirvana.media.domain.media.entity.MediaStatus;
 import com.nirvana.media.domain.media.entity.MediaType;
 import com.nirvana.media.domain.media.repository.MediaRepository;
-import com.nirvana.media.global.auth.AccountType;
-import com.nirvana.media.global.auth.CurrentAccount;
+import com.nirvana.internalauth.AccountType;
+import com.nirvana.internalauth.CurrentAccount;
 import com.nirvana.media.global.exception.BusinessException;
 import com.nirvana.media.global.exception.ErrorCode;
 

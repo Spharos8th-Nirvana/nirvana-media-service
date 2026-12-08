@@ -27,10 +27,11 @@ import com.nirvana.media.domain.media.dto.RegisterMediaResponse;
 import com.nirvana.media.domain.media.entity.MediaStatus;
 import com.nirvana.media.domain.media.service.MediaService;
 import com.nirvana.media.global.auth.InternalAuthTestSupport;
-import com.nirvana.media.global.auth.CurrentAccount;
+import com.nirvana.internalauth.CurrentAccount;
 import com.nirvana.media.global.exception.BusinessException;
 import com.nirvana.media.global.exception.ErrorCode;
 
+@org.springframework.boot.autoconfigure.ImportAutoConfiguration(com.nirvana.internalauth.InternalAuthConfiguration.class)
 @WebMvcTest(controllers = MediaController.class, properties = InternalAuthTestSupport.SECRET_PROPERTY)
 class MediaControllerTest {
 

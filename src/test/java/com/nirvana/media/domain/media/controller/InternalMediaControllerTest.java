@@ -27,6 +27,7 @@ import com.nirvana.media.domain.media.service.MediaService;
 import com.nirvana.media.global.auth.InternalAuthTestSupport;
 import com.nirvana.media.global.exception.ErrorCode;
 
+@org.springframework.boot.autoconfigure.ImportAutoConfiguration(com.nirvana.internalauth.InternalAuthConfiguration.class)
 @WebMvcTest(controllers = InternalMediaController.class, properties = InternalAuthTestSupport.SECRET_PROPERTY)
 class InternalMediaControllerTest {
 
@@ -39,16 +40,24 @@ class InternalMediaControllerTest {
 	@MockitoBean
 	MediaService mediaService;
 
+	@Test
+	void 내부_토큰_없이_호출하면_401() throws Exception {
+		mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content("{}"))
+			.andExpect(status().isUnauthorized())
+			.andExpect(jsonPath("$.error.code").value("INVALID_INTERNAL_TOKEN"));
+		verify(mediaService, never()).checkAttachability(any());
+	}
+
 	private static String uuids(int n) {
 		return IntStream.range(0, n).mapToObj(i -> "\"" + UUID.randomUUID() + "\"").collect(Collectors.joining(","));
 	}
 
 	private ResultActions call(String body) throws Exception {
-		return mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content(body));
+		return mockMvc.perform(post(URL).header("X-Internal-Token", InternalAuthTestSupport.SECRET).contentType(MediaType.APPLICATION_JSON).content(body));
 	}
 
 	@Test
-	void Gateway_인증_헤더_없이_요청하면_파일별_결과를_200으로_돌려준다() throws Exception {
+	void 내부_토큰을_보내면_파일별_결과를_200으로_돌려준다() throws Exception {
 		UUID a = UUID.randomUUID();
 		UUID b = UUID.randomUUID();
 		given(mediaService.checkAttachability(any())).willReturn(AttachabilityCheckResponse.from(List.of(
