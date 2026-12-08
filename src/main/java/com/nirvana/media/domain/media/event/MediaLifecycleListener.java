@@ -34,6 +34,9 @@ class MediaLifecycleListener {
 		if (!event.hasValidPayload()) {
 			throw new InvalidEventException("Invalid media lifecycle payload");
 		}
+		if (!event.isKeyedBy(record.key())) {
+			throw new InvalidEventException("Media lifecycle record key does not match payload owner");
+		}
 		attach(event);
 	}
 

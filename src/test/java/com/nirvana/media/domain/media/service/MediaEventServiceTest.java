@@ -19,6 +19,7 @@ import com.nirvana.media.domain.media.entity.Media;
 import com.nirvana.media.domain.media.entity.MediaStatus;
 import com.nirvana.media.domain.media.entity.MediaType;
 import com.nirvana.media.domain.media.event.MediaLifecycleEvent;
+import com.nirvana.media.domain.media.event.MediaOwnerType;
 import com.nirvana.media.domain.media.repository.MediaRepository;
 import com.nirvana.internalauth.AccountType;
 import com.nirvana.media.global.kafka.ProcessedEvent;
@@ -46,7 +47,7 @@ class MediaEventServiceTest {
 	private MediaLifecycleEvent attached(UUID eventId, List<UUID> mediaUuids) {
 		return new MediaLifecycleEvent(eventId, MediaLifecycleEvent.MEDIA_ATTACHED, 1,
 			Instant.parse("2026-11-30T12:00:00Z"), "community-service", null,
-			new MediaLifecycleEvent.Payload(mediaUuids, "POST", UUID.randomUUID(), actor, AccountType.USER));
+			new MediaLifecycleEvent.Payload(mediaUuids, MediaOwnerType.POST, UUID.randomUUID(), actor, AccountType.USER));
 	}
 
 	@Test

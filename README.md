@@ -260,7 +260,7 @@ Gateway 인증 헤더(`X-User-Id`, `X-Account-Type`)를 쓰지 않으며, 서비
 | 항목 | 값 |
 | --- | --- |
 | 토픽 | `media-lifecycle` (환경변수 `MEDIA_LIFECYCLE_TOPIC`) |
-| Kafka 키 | `ownerType:ownerUuid` (예: `POST:11111111-2222-4333-8444-555555555555`). 같은 대상의 이벤트가 순서대로 처리되게 합니다 |
+| Kafka 키 | `ownerType:ownerUuid` (예: `POST:11111111-2222-4333-8444-555555555555`). 같은 대상의 이벤트가 순서대로 처리되게 합니다. payload의 `ownerType`, `ownerUuid`와 같아야 합니다 |
 | 값 | JSON 문자열 (UTF-8) |
 | 소비 그룹 | `nirvana-media` (환경변수 `MEDIA_KAFKA_GROUP_ID`) |
 | DLT | `nirvana.dlt.nirvana-media` (환경변수 `MEDIA_LIFECYCLE_DLT_TOPIC`). 원본과 같은 파티션 번호로 보냅니다 |
@@ -298,19 +298,21 @@ Gateway 인증 헤더(`X-User-Id`, `X-Account-Type`)를 쓰지 않으며, 서비
 | `traceparent` | 문자열 | 아니요 | W3C Trace Context. `null` 가능 |
 | `payload` | 객체 | 예 | 아래 필드를 담습니다 |
 | `payload.mediaUuids` | UUID 문자열 배열 | 예 | 1개 이상, `null` 원소 불가. 글 수정이면 새로 붙인 파일만 넣습니다 |
-| `payload.ownerType` | 문자열 | 예 | 연결 대상 종류. 예: `POST`, `TEMPLE`, `PROGRAM`, `STAMP` |
+| `payload.ownerType` | 문자열 | 예 | 연결 대상 종류. `POST`(후기 포함), `TEMPLE`, `PROGRAM` 중 하나 |
 | `payload.ownerUuid` | UUID 문자열 | 예 | 연결 대상(글·사찰 등)의 UUID |
 | `payload.actorUuid` | UUID 문자열 | 예 | 저장한 계정. 파일의 `updatedBy`에 남습니다 |
-| `payload.actorType` | 문자열 | 예 | `USER`, `OPERATOR`, `ADMIN` 중 하나 |
+| `payload.actorType` | 문자열 | 예 | `USER`, `OPERATOR`, `ADMIN` 중 하나. `TEMPLE`, `PROGRAM`이면 `OPERATOR` 또는 `ADMIN`만 |
 
 - 모르는 필드가 더 있어도 무시하고 처리합니다.
 
 ### 처리 규칙 (`MediaAttached`)
 
 1. 형식 오류면 재시도 없이 DLT로 보내고 warn 로그를 남깁니다.
-   - 값이 없거나 JSON이 아님(UUID 형식 오류, 모르는 `actorType` 포함)
+   - 값이 없거나 JSON이 아님(UUID 형식 오류, 모르는 `ownerType`·`actorType` 포함)
    - 봉투 필수값이 없거나 `schemaVersion`이 `1`이 아님
    - `MediaAttached`인데 `payload` 필수값이 없음
+   - `TEMPLE`, `PROGRAM`인데 `actorType`이 `USER`임
+   - 레코드 키가 없거나 `{ownerType}:{ownerUuid}`와 다름
 2. `eventType`이 `MediaAttached`가 아니면 info 로그를 남기고 무시합니다(커밋).
 3. 아래를 한 트랜잭션에서 합니다.
    1. `processedEvents`에 `eventId`가 있으면 아무것도 하지 않습니다(같은 이벤트 두 번 → 결과 같음, MED-ATT-03).

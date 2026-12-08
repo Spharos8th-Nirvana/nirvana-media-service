@@ -5,11 +5,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
@@ -43,7 +45,16 @@ class MediaLifecycleListenerTest {
 	}
 
 	private static ConsumerRecord<String, String> record(String value) {
-		return new ConsumerRecord<>("media-lifecycle", 0, 7L, "POST:" + OWNER_UUID, value);
+		return record("POST:" + OWNER_UUID, value);
+	}
+
+	private static ConsumerRecord<String, String> record(String key, String value) {
+		return new ConsumerRecord<>("media-lifecycle", 0, 7L, key, value);
+	}
+
+	private static String ownedBy(String ownerType, String actorType) {
+		return validJson().replace("\"ownerType\":\"POST\"", "\"ownerType\":\"" + ownerType + "\"")
+			.replace("\"actorType\":\"USER\"", "\"actorType\":\"" + actorType + "\"");
 	}
 
 	private static String json(String eventType, String mediaUuids, String actorUuid) {
@@ -72,7 +83,7 @@ class MediaLifecycleListenerTest {
 		assertThat(event.traceparent()).isNull();
 		MediaLifecycleEvent.Payload payload = event.payload();
 		assertThat(payload.mediaUuids()).containsExactly(UUID.fromString(MEDIA_UUID));
-		assertThat(payload.ownerType()).isEqualTo("POST");
+		assertThat(payload.ownerType()).isEqualTo(MediaOwnerType.POST);
 		assertThat(payload.ownerUuid()).isEqualTo(UUID.fromString(OWNER_UUID));
 		assertThat(payload.actorUuid()).isEqualTo(UUID.fromString(ACTOR_UUID));
 		assertThat(payload.actorType()).isEqualTo(AccountType.USER);
@@ -154,6 +165,45 @@ class MediaLifecycleListenerTest {
 	void actorType이_없거나_모르는_값이면_형식_오류로_던진다() {
 		assertInvalid(validJson().replace(",\"actorType\":\"USER\"", ""));
 		assertInvalid(validJson().replace("\"actorType\":\"USER\"", "\"actorType\":\"GUEST\""));
+
+		verifyNoInteractions(mediaEventService);
+	}
+
+	@Test
+	void 허용되지_않은_ownerType은_형식_오류로_던진다() {
+		assertInvalid(ownedBy("STAMP", "USER"));
+		assertInvalid(ownedBy("post", "USER"));
+
+		verifyNoInteractions(mediaEventService);
+	}
+
+	@Test
+	void 사찰_프로그램_파일을_USER가_바꾸면_형식_오류로_던진다() {
+		List.of("TEMPLE", "PROGRAM").forEach(ownerType -> assertThatThrownBy(
+			() -> listener.receive(record(ownerType + ":" + OWNER_UUID, ownedBy(ownerType, "USER"))))
+			.isInstanceOf(InvalidEventException.class));
+
+		verifyNoInteractions(mediaEventService);
+	}
+
+	@Test
+	void 사찰_프로그램_파일은_운영자_관리자가_바꾸면_처리한다() {
+		listener.receive(record("TEMPLE:" + OWNER_UUID, ownedBy("TEMPLE", "OPERATOR")));
+		listener.receive(record("PROGRAM:" + OWNER_UUID, ownedBy("PROGRAM", "ADMIN")));
+
+		verify(mediaEventService, times(2)).attach(any());
+	}
+
+	@Test
+	void 레코드_키가_payload_대상과_다르거나_없으면_형식_오류로_던진다() {
+		List<String> keys = Arrays.asList(
+			"POST:" + UUID.randomUUID(),
+			"TEMPLE:" + OWNER_UUID,
+			OWNER_UUID,
+			null);
+
+		keys.forEach(key -> assertThatThrownBy(() -> listener.receive(record(key, validJson())))
+			.isInstanceOf(InvalidEventException.class));
 
 		verifyNoInteractions(mediaEventService);
 	}
