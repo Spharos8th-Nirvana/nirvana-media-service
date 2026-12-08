@@ -49,7 +49,7 @@ class MediaLifecycleListenerTest {
 	}
 
 	private static ConsumerRecord<String, String> record(String key, String value) {
-		return new ConsumerRecord<>("media-lifecycle", 0, 7L, key, value);
+		return new ConsumerRecord<>("nirvana.media.media-lifecycle", 0, 7L, key, value);
 	}
 
 	private static String ownedBy(String ownerType, String actorType) {
