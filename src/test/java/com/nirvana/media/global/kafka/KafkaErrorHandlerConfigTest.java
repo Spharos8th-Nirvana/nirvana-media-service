@@ -28,7 +28,7 @@ class KafkaErrorHandlerConfigTest {
 	private ConsumerRecordRecoverer deadLetter;
 	private DefaultErrorHandler errorHandler;
 	private final ConsumerRecord<String, String> record =
-		new ConsumerRecord<>("media-lifecycle", 2, 7L, "POST:owner", "{\"eventId\":\"e1\",\"eventType\":\"MediaAttached\"}");
+		new ConsumerRecord<>("nirvana.media.media-lifecycle", 2, 7L, "POST:owner", "{\"eventId\":\"e1\",\"eventType\":\"MediaAttached\"}");
 
 	@BeforeEach
 	void setUp() {
@@ -69,7 +69,7 @@ class KafkaErrorHandlerConfigTest {
 
 	@Test
 	void 값이_JSON이_아니어도_DLT로_보낸다() {
-		ConsumerRecord<String, String> broken = new ConsumerRecord<>("media-lifecycle", 0, 1L, null, "{not json");
+		ConsumerRecord<String, String> broken = new ConsumerRecord<>("nirvana.media.media-lifecycle", 0, 1L, null, "{not json");
 
 		errorHandler.handleRemaining(new ListenerExecutionFailedException("listener failed",
 				new InvalidEventException("invalid")),
