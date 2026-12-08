@@ -15,6 +15,7 @@ env:
 
 jobs:
   deploy-dev:
+    name: "media"
     # 템플릿 레포 자신은 배포하지 않음 (job 자체를 건너뜀 -> runner 를 기다리지도 않음)
     if: ${{ !endsWith(github.repository, '-template') }}
     runs-on: dev-laptop
