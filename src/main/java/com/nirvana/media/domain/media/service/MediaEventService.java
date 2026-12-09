@@ -28,26 +28,45 @@ public class MediaEventService {
 	private final MediaRepository mediaRepository;
 	private final ProcessedEventRepository processedEventRepository;
 
-	// 이미 처리한 eventId면 끝낸다 → 처리 기록 → 파일마다 TEMP에서 ATTACHED로. (MED-ATT-01, MED-ATT-03)
-	// 처리 기록을 먼저 flush해 같은 eventId가 동시에 오면 늦은 쪽이 파일을 건드리기 전에 키 중복으로 실패하게 한다.
+	// 처음 받은 이벤트면 파일마다 TEMP에서 ATTACHED로 바꾼다. (MED-ATT-01, MED-ATT-03)
 	@Transactional
 	public void attach(MediaLifecycleEvent event) {
-		if (processedEventRepository.existsById(event.eventId())) {
-			log.info("Skipping already processed media lifecycle event. eventId={}", event.eventId());
+		if (!recordProcessing(event)) {
 			return;
 		}
-		processedEventRepository.saveAndFlush(ProcessedEvent.of(event.eventId(), event.eventType()));
-
 		Map<UUID, Media> mediaByUuid = getMediaByUuid(event);
 		event.payload().mediaUuids().stream()
 			.distinct()
 			.forEach(mediaUuid -> attachMedia(event, mediaUuid, mediaByUuid.get(mediaUuid)));
 	}
 
+	// 처음 받은 이벤트면 파일마다 삭제 표시를 한다. S3 파일은 삭제 배치가 지운다. (MED-DEL-01)
+	@Transactional
+	public void detach(MediaLifecycleEvent event) {
+		if (!recordProcessing(event)) {
+			return;
+		}
+		Map<UUID, Media> mediaByUuid = getMediaByUuid(event);
+		event.payload().mediaUuids().stream()
+			.distinct()
+			.forEach(mediaUuid -> detachMedia(event, mediaUuid, mediaByUuid.get(mediaUuid)));
+	}
+
 	// 처리 기록에 eventId가 있는지 본다. 저장 중 키 충돌이 정말 중복 때문인지 가릴 때 쓴다.
 	@Transactional(readOnly = true)
 	public boolean isProcessed(UUID eventId) {
 		return processedEventRepository.existsById(eventId);
+	}
+
+	// 처리 기록을 남기고, 이미 처리한 eventId면 false를 돌려준다.
+	// 먼저 flush해 같은 eventId가 동시에 오면 늦은 쪽이 파일을 건드리기 전에 키 중복으로 실패하게 한다.
+	private boolean recordProcessing(MediaLifecycleEvent event) {
+		if (processedEventRepository.existsById(event.eventId())) {
+			log.info("Skipping already processed media lifecycle event. eventId={}", event.eventId());
+			return false;
+		}
+		processedEventRepository.saveAndFlush(ProcessedEvent.of(event.eventId(), event.eventType()));
+		return true;
 	}
 
 	// 붙일 수 없는 파일은 오류를 기록하고 건너뛴다. 다른 파일은 계속 붙인다. (MED-ATT-02)
@@ -63,7 +82,17 @@ public class MediaEventService {
 		}
 	}
 
-	// 다건 조회: 이벤트에 든 파일을 한 번의 쿼리로 읽는다. 붙음 처리에서 쓴다.
+	// 없는 파일은 오류를 기록하고 건너뛴다. 이미 삭제된 파일은 그대로 끝난다.
+	private void detachMedia(MediaLifecycleEvent event, UUID mediaUuid, Media media) {
+		if (media == null) {
+			log.error("Failed to detach media. eventId={} mediaUuid={} reason={}", event.eventId(), mediaUuid,
+				ErrorCode.MEDIA_NOT_FOUND.getCode());
+			return;
+		}
+		media.markDeleted(event.payload().actorUuid());
+	}
+
+	// 다건 조회: 이벤트에 든 파일을 한 번의 쿼리로 읽는다. 붙음·빠짐 처리에서 쓴다.
 	private Map<UUID, Media> getMediaByUuid(MediaLifecycleEvent event) {
 		return mediaRepository.findAllByUuidIn(event.payload().mediaUuids()).stream()
 			.collect(Collectors.toMap(Media::getUuid, Function.identity()));
