@@ -139,7 +139,8 @@ com.nirvana.media
 
 - Gateway가 JWT를 검증한 뒤 넣어 준 `X-User-Id`(계정 UUID), `X-Account-Type`(`USER`, `OPERATOR`, `ADMIN`)을 읽습니다.
 - 공통 내부 인증 필터(`InternalAuthFilter`, nirvana-internal-auth-filter)가 먼저 `X-Internal-Token`을 확인합니다.
-  - 세 헤더가 모두 없으면 비로그인으로 통과합니다. `/internal/**` 서비스 간 호출도 헤더 없이 옵니다.
+  - 세 헤더가 모두 없으면 비로그인으로 통과합니다.
+  - `/internal/**` 서비스 간 호출은 인증하지 않습니다(팀 결정 34). 헤더 없이 부르면 통과하고, 틀린 토큰을 붙이면 401입니다.
   - 시크릿이 없거나 다름, 신원 헤더가 하나만 있거나 형식이 틀리면 401 `INVALID_INTERNAL_TOKEN`입니다.
   - `/actuator/**`, `/v3/api-docs/**`, `/swagger-ui/**`는 검사하지 않습니다.
 - 컨트롤러에서 `@LoginAccount CurrentAccount account`로 받습니다. 헤더가 없으면 401 `UNAUTHORIZED`입니다. 비로그인도 받는 API는 `@LoginAccount(required = false)`로 받고, 비로그인이면 `null`입니다.
@@ -217,7 +218,7 @@ com.nirvana.media
 ## 내부 API
 
 서버끼리만 부르는 API는 `/internal/v1`로 시작합니다. `/internal`은 Gateway에 열지 않습니다.
-Gateway 인증 헤더(`X-User-Id`, `X-Account-Type`)를 쓰지 않으며, 서비스 간 인증은 팀이 정한 뒤 붙입니다.
+서비스 간 호출은 `X-Internal-Token`, `X-User-Id`, `X-Account-Type` 헤더 없이 부릅니다(팀 결정 34). 틀린 토큰을 붙이면 401 `INVALID_INTERNAL_TOKEN`입니다.
 
 ### 연결 가능 여부 확인
 
@@ -347,8 +348,6 @@ Gateway 인증 헤더(`X-User-Id`, `X-Account-Type`)를 쓰지 않으며, 서비
 
 ## 공통 내부 인증 패키지
 
-Gradle과 Docker 빌드는 `com.nirvana:nirvana-internal-auth-filter:0.1.0`을 GitHub Packages에서 받습니다. Actions의 `NIRVANA_PACKAGES_USER` 변수와 `NIRVANA_PACKAGES_TOKEN` Secret을 사용합니다. 로컬 빌드에서도 같은 이름의 환경변수를 사용합니다.
+Gradle과 Docker 빌드는 `com.nirvana:nirvana-internal-auth-filter:0.1.1`을 GitHub Packages에서 받습니다. Actions의 `NIRVANA_PACKAGES_USER` 변수와 `NIRVANA_PACKAGES_TOKEN` Secret을 사용합니다. 로컬 빌드에서도 같은 이름의 환경변수를 사용합니다.
 
-실행 환경에는 Gateway와 같은 32자 이상의 `INTERNAL_TOKEN_SECRET`을 설정합니다. 서비스 간 `/internal/**` 요청에는 `X-Internal-Token`을 전달합니다.
-
-Media를 배포하기 전에 Community의 파일 연결 확인 요청에 `X-Internal-Token`이 포함되도록 배포합니다.
+실행 환경에는 Gateway와 같은 32자 이상의 `INTERNAL_TOKEN_SECRET`을 설정합니다. 서비스 간 `/internal/**` 요청은 헤더 없이 부릅니다. `/internal`은 Gateway에 열지 않습니다(팀 결정 34).

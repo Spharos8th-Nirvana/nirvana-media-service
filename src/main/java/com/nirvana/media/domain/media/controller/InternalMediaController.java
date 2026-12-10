@@ -15,7 +15,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
-// 서버끼리만 부르는 내부 API. /internal은 Gateway에 열지 않는다. 서비스 간 인증은 팀 결정 후 추가한다. (MED-INT-01)
+// 서버끼리만 부르는 내부 API. /internal은 Gateway에 열지 않아 헤더 없이 부른다(팀 결정 34). 틀린 토큰을 붙이면 401. (MED-INT-01)
 @Tag(name = "미디어 내부 API", description = "도메인 서비스가 저장 전에 부르는 서버 간 API")
 @RestController
 @RequiredArgsConstructor
