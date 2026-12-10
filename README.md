@@ -139,7 +139,8 @@ com.nirvana.media
 
 - Gateway가 JWT를 검증한 뒤 넣어 준 `X-User-Id`(계정 UUID), `X-Account-Type`(`USER`, `OPERATOR`, `ADMIN`)을 읽습니다.
 - 공통 내부 인증 필터(`InternalAuthFilter`, nirvana-internal-auth-filter)가 먼저 `X-Internal-Token`을 확인합니다.
-  - 세 헤더가 모두 없으면 비로그인으로 통과합니다. `/internal/**` 서비스 간 호출도 헤더 없이 옵니다.
+  - 세 헤더가 모두 없으면 비로그인으로 통과합니다.
+  - `/internal/**` 서비스 간 호출은 인증하지 않습니다(팀 결정 34). 헤더 없이 부르면 통과하고, 틀린 토큰을 붙이면 401입니다.
   - 시크릿이 없거나 다름, 신원 헤더가 하나만 있거나 형식이 틀리면 401 `INVALID_INTERNAL_TOKEN`입니다.
   - `/actuator/**`, `/v3/api-docs/**`, `/swagger-ui/**`는 검사하지 않습니다.
 - 컨트롤러에서 `@LoginAccount CurrentAccount account`로 받습니다. 헤더가 없으면 401 `UNAUTHORIZED`입니다. 비로그인도 받는 API는 `@LoginAccount(required = false)`로 받고, 비로그인이면 `null`입니다.
@@ -217,7 +218,7 @@ com.nirvana.media
 ## 내부 API
 
 서버끼리만 부르는 API는 `/internal/v1`로 시작합니다. `/internal`은 Gateway에 열지 않습니다.
-Gateway 인증 헤더(`X-User-Id`, `X-Account-Type`)를 쓰지 않으며, 서비스 간 인증은 팀이 정한 뒤 붙입니다.
+서비스 간 호출은 `X-Internal-Token`, `X-User-Id`, `X-Account-Type` 헤더 없이 부릅니다(팀 결정 34). 틀린 토큰을 붙이면 401 `INVALID_INTERNAL_TOKEN`입니다.
 
 ### 연결 가능 여부 확인
 
@@ -265,7 +266,7 @@ Gateway 인증 헤더(`X-User-Id`, `X-Account-Type`)를 쓰지 않으며, 서비
 | 소비 그룹 | `nirvana-media` (환경변수 `MEDIA_KAFKA_GROUP_ID`) |
 | DLT | `nirvana.dlt.nirvana-media` (환경변수 `MEDIA_LIFECYCLE_DLT_TOPIC`). 파티션 3개, 보존 14일. 원본과 같은 파티션 번호로 보냅니다 |
 | 토픽 생성 | 앱이 뜰 때 원본·DLT 토픽이 없으면 만듭니다. 복제 수는 환경변수 `KAFKA_REPLICATION_FACTOR`(기본 1, local 프로필 3). 공용 서버는 env 파일에 `KAFKA_REPLICATION_FACTOR=3`을 넣습니다 |
-| 이벤트 종류 | `MediaAttached`(지금 처리), `MediaDetached`(다음 작업. 지금은 로그만 남기고 무시) |
+| 이벤트 종류 | `MediaAttached`(파일을 붙음으로), `MediaDetached`(파일에 삭제 표시) |
 
 ### 메시지 형식
 
@@ -298,7 +299,7 @@ Gateway 인증 헤더(`X-User-Id`, `X-Account-Type`)를 쓰지 않으며, 서비
 | `producer` | 문자열 | 아니요 | 보낸 서비스. 예: `community-service` |
 | `traceparent` | 문자열 | 아니요 | W3C Trace Context. `null` 가능 |
 | `payload` | 객체 | 예 | 아래 필드를 담습니다 |
-| `payload.mediaUuids` | UUID 문자열 배열 | 예 | 1개 이상, `null` 원소 불가. 글 수정이면 새로 붙인 파일만 넣습니다 |
+| `payload.mediaUuids` | UUID 문자열 배열 | 예 | 1개 이상, `null` 원소 불가. 글 수정이면 `MediaAttached`에는 새로 붙인 파일만, `MediaDetached`에는 빠진 파일만 넣습니다 |
 | `payload.ownerType` | 문자열 | 예 | 연결 대상 종류. `POST`(후기 포함), `TEMPLE`, `PROGRAM` 중 하나 |
 | `payload.ownerUuid` | UUID 문자열 | 예 | 연결 대상(글·사찰 등)의 UUID |
 | `payload.actorUuid` | UUID 문자열 | 예 | 저장한 계정. 파일의 `updatedBy`에 남습니다 |
@@ -306,21 +307,24 @@ Gateway 인증 헤더(`X-User-Id`, `X-Account-Type`)를 쓰지 않으며, 서비
 
 - 모르는 필드가 더 있어도 무시하고 처리합니다.
 
-### 처리 규칙 (`MediaAttached`)
+### 처리 규칙 (`MediaAttached`, `MediaDetached`)
 
 1. 형식 오류면 재시도 없이 DLT로 보내고 warn 로그를 남깁니다.
    - 값이 없거나 JSON이 아님(UUID 형식 오류, 모르는 `ownerType`·`actorType` 포함)
    - 봉투 필수값이 없거나 `schemaVersion`이 `1`이 아님
-   - `MediaAttached`인데 `payload` 필수값이 없음
+   - `MediaAttached`·`MediaDetached`인데 `payload` 필수값이 없음
    - `TEMPLE`, `PROGRAM`인데 `actorType`이 `USER`임
    - 레코드 키가 없거나 `{ownerType}:{ownerUuid}`와 다름
-2. `eventType`이 `MediaAttached`가 아니면 info 로그를 남기고 무시합니다(커밋).
+2. `eventType`이 `MediaAttached`, `MediaDetached`가 아니면 info 로그를 남기고 무시합니다(커밋).
 3. 아래를 한 트랜잭션에서 합니다.
    1. `processedEvents`에 `eventId`가 있으면 아무것도 하지 않습니다(같은 이벤트 두 번 → 결과 같음, MED-ATT-03).
    2. `processedEvents`에 `eventId`, `eventType`을 기록합니다. 같은 `eventId`가 동시에 처리되면 늦은 쪽은 키 중복으로 롤백되고 조용히 끝납니다.
    3. `mediaUuids`의 파일을 한 번에 읽고 파일마다 `TEMP` → `ATTACHED`로 바꿉니다(MED-ATT-01). 이미 `ATTACHED`면 그대로 둡니다.
    4. 붙일 수 없는 파일은 error 로그(`eventId`, `mediaUuid`, 이유)를 남기고 그 파일만 건너뜁니다. 나머지 파일은 붙입니다(MED-ATT-02).
       - 없는 파일, 삭제된 파일: `MEDIA_NOT_FOUND`
+   5. `MediaDetached`면 3번 대신 파일마다 `deleted = true`, `updatedBy` = `actorUuid`로 바꿉니다(MED-DEL-01). 상태(`TEMP`/`ATTACHED`)는 그대로 둡니다.
+      - 없는 파일은 error 로그(`MEDIA_NOT_FOUND`)를 남기고 건너뜁니다. 이미 삭제된 파일은 그대로 둡니다.
+      - S3 파일은 지우지 않습니다. 삭제 표시 7일 뒤 삭제 배치(MED-DEL-03)가 지웁니다.
 4. 그 밖의 오류(DB 장애 등)는 1초부터 2배씩, 최대 60초 간격으로 누적 10분 동안 다시 시도합니다. 그래도 실패하면 DLT로 보내고 error 로그를 남깁니다(MED-NFR-04).
 5. 로그에는 `eventId`, `eventType`, 토픽, 파티션, 오프셋만 남기고 메시지 내용은 남기지 않습니다.
 6. DLT 메시지는 원인을 고친 뒤 원본 토픽으로 다시 보내면 됩니다. 같은 `eventId`는 한 번만 처리되므로 안전합니다.
@@ -344,8 +348,6 @@ Gateway 인증 헤더(`X-User-Id`, `X-Account-Type`)를 쓰지 않으며, 서비
 
 ## 공통 내부 인증 패키지
 
-Gradle과 Docker 빌드는 `com.nirvana:nirvana-internal-auth-filter:0.1.0`을 GitHub Packages에서 받습니다. Actions의 `NIRVANA_PACKAGES_USER` 변수와 `NIRVANA_PACKAGES_TOKEN` Secret을 사용합니다. 로컬 빌드에서도 같은 이름의 환경변수를 사용합니다.
+Gradle과 Docker 빌드는 `com.nirvana:nirvana-internal-auth-filter:0.1.1`을 GitHub Packages에서 받습니다. Actions의 `NIRVANA_PACKAGES_USER` 변수와 `NIRVANA_PACKAGES_TOKEN` Secret을 사용합니다. 로컬 빌드에서도 같은 이름의 환경변수를 사용합니다.
 
-실행 환경에는 Gateway와 같은 32자 이상의 `INTERNAL_TOKEN_SECRET`을 설정합니다. 서비스 간 `/internal/**` 요청에는 `X-Internal-Token`을 전달합니다.
-
-Media를 배포하기 전에 Community의 파일 연결 확인 요청에 `X-Internal-Token`이 포함되도록 배포합니다.
+실행 환경에는 Gateway와 같은 32자 이상의 `INTERNAL_TOKEN_SECRET`을 설정합니다. 서비스 간 `/internal/**` 요청은 헤더 없이 부릅니다. `/internal`은 Gateway에 열지 않습니다(팀 결정 34).

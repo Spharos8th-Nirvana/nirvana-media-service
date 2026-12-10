@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -208,11 +209,40 @@ class MediaLifecycleListenerTest {
 		verifyNoInteractions(mediaEventService);
 	}
 
+	private static String detachedJson() {
+		return json("MediaDetached", "[\"" + MEDIA_UUID + "\"]", "\"" + ACTOR_UUID + "\"");
+	}
+
 	@Test
-	void MediaAttached가_아닌_이벤트는_무시한다() {
-		listener.receive(record(json("MediaDetached", "[\"" + MEDIA_UUID + "\"]", "\"" + ACTOR_UUID + "\"")));
+	void MediaDetached를_받으면_빠짐_처리로_넘긴다() {
+		listener.receive(record(detachedJson()));
+
+		ArgumentCaptor<MediaLifecycleEvent> captor = ArgumentCaptor.forClass(MediaLifecycleEvent.class);
+		verify(mediaEventService).detach(captor.capture());
+		verify(mediaEventService, never()).attach(any());
+		assertThat(captor.getValue().payload().mediaUuids()).containsExactly(UUID.fromString(MEDIA_UUID));
+		assertThat(captor.getValue().payload().actorUuid()).isEqualTo(UUID.fromString(ACTOR_UUID));
+	}
+
+	@Test
+	void 형식이_틀린_MediaDetached는_형식_오류로_던진다() {
+		assertInvalid(json("MediaDetached", "[]", "\"" + ACTOR_UUID + "\""));
+		assertInvalid(json("MediaDetached", "[\"" + MEDIA_UUID + "\"]", "null"));
+		assertInvalid(detachedJson().replace(",\"actorType\":\"USER\"", ""));
+		assertThatThrownBy(() -> listener.receive(record("POST:" + UUID.randomUUID(), detachedJson())))
+			.isInstanceOf(InvalidEventException.class);
 
 		verifyNoInteractions(mediaEventService);
+	}
+
+	@Test
+	void MediaDetached도_동시에_처리되어_키가_겹치면_조용히_끝낸다() {
+		doThrow(new DataIntegrityViolationException("duplicate")).when(mediaEventService).detach(any());
+		when(mediaEventService.isProcessed(UUID.fromString(EVENT_ID))).thenReturn(true);
+
+		listener.receive(record(detachedJson()));
+
+		verify(mediaEventService).detach(any());
 	}
 
 	@Test

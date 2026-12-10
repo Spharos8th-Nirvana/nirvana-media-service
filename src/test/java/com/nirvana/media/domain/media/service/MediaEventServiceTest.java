@@ -45,7 +45,15 @@ class MediaEventServiceTest {
 	}
 
 	private MediaLifecycleEvent attached(UUID eventId, List<UUID> mediaUuids) {
-		return new MediaLifecycleEvent(eventId, MediaLifecycleEvent.MEDIA_ATTACHED, 1,
+		return event(eventId, MediaLifecycleEvent.MEDIA_ATTACHED, mediaUuids);
+	}
+
+	private MediaLifecycleEvent detached(UUID eventId, List<UUID> mediaUuids) {
+		return event(eventId, MediaLifecycleEvent.MEDIA_DETACHED, mediaUuids);
+	}
+
+	private MediaLifecycleEvent event(UUID eventId, String eventType, List<UUID> mediaUuids) {
+		return new MediaLifecycleEvent(eventId, eventType, 1,
 			Instant.parse("2026-11-30T12:00:00Z"), "community-service", null,
 			new MediaLifecycleEvent.Payload(mediaUuids, MediaOwnerType.POST, UUID.randomUUID(), actor, AccountType.USER));
 	}
@@ -105,5 +113,52 @@ class MediaEventServiceTest {
 
 		assertThat(media.getStatus()).isEqualTo(MediaStatus.ATTACHED);
 		assertThat(media.getUpdatedBy()).isEqualTo(firstActor);
+	}
+
+	@Test
+	void Detached면_상태는_그대로_두고_삭제_표시와_처리_기록을_남긴다() {
+		UUID eventId = UUID.randomUUID();
+		UUID tempUuid = UUID.randomUUID(), attachedUuid = UUID.randomUUID();
+		Media tempMedia = temp(tempUuid), attachedMedia = temp(attachedUuid);
+		attachedMedia.attach(uploader);
+		given(mediaRepository.findAllByUuidIn(any())).willReturn(List.of(tempMedia, attachedMedia));
+
+		service.detach(detached(eventId, List.of(tempUuid, attachedUuid)));
+
+		assertThat(tempMedia.isDeleted()).isTrue();
+		assertThat(tempMedia.getStatus()).isEqualTo(MediaStatus.TEMP);
+		assertThat(attachedMedia.isDeleted()).isTrue();
+		assertThat(attachedMedia.getStatus()).isEqualTo(MediaStatus.ATTACHED);
+		assertThat(attachedMedia.getUpdatedBy()).isEqualTo(actor);
+		ArgumentCaptor<ProcessedEvent> saved = ArgumentCaptor.forClass(ProcessedEvent.class);
+		verify(processedEventRepository).saveAndFlush(saved.capture());
+		assertThat(saved.getValue().getEventId()).isEqualTo(eventId);
+		assertThat(saved.getValue().getEventType()).isEqualTo("MediaDetached");
+	}
+
+	@Test
+	void 이미_처리한_Detached면_파일을_조회하지도_바꾸지도_않는다() {
+		UUID eventId = UUID.randomUUID();
+		given(processedEventRepository.existsById(eventId)).willReturn(true);
+
+		service.detach(detached(eventId, List.of(UUID.randomUUID())));
+
+		verify(mediaRepository, never()).findAllByUuidIn(any());
+		verify(processedEventRepository, never()).saveAndFlush(any());
+	}
+
+	@Test
+	void Detached에서_없는_파일은_건너뛰고_이미_삭제된_파일은_그대로_둔다() {
+		UUID ok = UUID.randomUUID(), missing = UUID.randomUUID(), deleted = UUID.randomUUID();
+		Media okMedia = temp(ok), deletedMedia = temp(deleted);
+		deletedMedia.markDeleted(uploader);
+		given(mediaRepository.findAllByUuidIn(any())).willReturn(List.of(deletedMedia, okMedia));
+
+		service.detach(detached(UUID.randomUUID(), List.of(missing, deleted, ok)));
+
+		assertThat(okMedia.isDeleted()).isTrue();
+		assertThat(deletedMedia.isDeleted()).isTrue();
+		assertThat(deletedMedia.getUpdatedBy()).isEqualTo(uploader);
+		verify(processedEventRepository).saveAndFlush(any());
 	}
 }

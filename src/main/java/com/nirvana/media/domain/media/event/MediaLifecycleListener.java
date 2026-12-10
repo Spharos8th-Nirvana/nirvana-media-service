@@ -26,7 +26,7 @@ class MediaLifecycleListener {
 	@KafkaListener(topics = "${media.lifecycle-topic}")
 	void receive(ConsumerRecord<String, String> record) {
 		MediaLifecycleEvent event = parse(record);
-		if (!event.isAttached()) {
+		if (!event.isAttached() && !event.isDetached()) {
 			log.info("Ignoring unsupported media lifecycle event. eventId={} eventType={}",
 				event.eventId(), event.eventType());
 			return;
@@ -37,7 +37,7 @@ class MediaLifecycleListener {
 		if (!event.isKeyedBy(record.key())) {
 			throw new InvalidEventException("Media lifecycle record key does not match payload owner");
 		}
-		attach(event);
+		process(event);
 	}
 
 	// 메시지 내용은 예외 메시지에 넣지 않는다.
@@ -57,11 +57,14 @@ class MediaLifecycleListener {
 		return event;
 	}
 
-	// 같은 eventId가 동시에 처리되면 늦은 쪽은 processedEvents 키 중복으로 롤백된다.
-	// 처리 기록이 정말 있을 때만 중복으로 보고 끝낸다. 다른 제약 위반은 던져 재시도에 맡긴다.
-	private void attach(MediaLifecycleEvent event) {
+	// 이벤트 종류에 맞는 처리로 넘긴다. 동시 중복으로 키가 겹치면 처리 기록이 있을 때만 조용히 끝낸다.
+	private void process(MediaLifecycleEvent event) {
 		try {
-			mediaEventService.attach(event);
+			if (event.isAttached()) {
+				mediaEventService.attach(event);
+			} else {
+				mediaEventService.detach(event);
+			}
 		} catch (DataIntegrityViolationException exception) {
 			if (!mediaEventService.isProcessed(event.eventId())) {
 				throw exception;
