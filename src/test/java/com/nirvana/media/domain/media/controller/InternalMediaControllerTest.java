@@ -40,9 +40,18 @@ class InternalMediaControllerTest {
 	@MockitoBean
 	MediaService mediaService;
 
+	// 서비스 간 호출은 헤더 없이 온다(팀 결정 34).
 	@Test
-	void 내부_토큰_없이_호출하면_401() throws Exception {
-		mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content("{}"))
+	void 헤더_없이_호출하면_통과해_서비스를_부른다() throws Exception {
+		given(mediaService.checkAttachability(any())).willReturn(AttachabilityCheckResponse.from(List.of()));
+		call("{\"userUuid\":\"" + USER + "\",\"mediaUuids\":[" + uuids(1) + "]}").andExpect(status().isOk());
+		verify(mediaService).checkAttachability(any());
+	}
+
+	@Test
+	void 틀린_내부_토큰을_붙이면_401_INVALID_INTERNAL_TOKEN() throws Exception {
+		mockMvc.perform(post(URL).header(InternalAuthTestSupport.HEADER, InternalAuthTestSupport.SECRET + "x")
+				.contentType(MediaType.APPLICATION_JSON).content("{\"userUuid\":\"" + USER + "\",\"mediaUuids\":[" + uuids(1) + "]}"))
 			.andExpect(status().isUnauthorized())
 			.andExpect(jsonPath("$.error.code").value("INVALID_INTERNAL_TOKEN"));
 		verify(mediaService, never()).checkAttachability(any());
@@ -53,11 +62,11 @@ class InternalMediaControllerTest {
 	}
 
 	private ResultActions call(String body) throws Exception {
-		return mockMvc.perform(post(URL).header("X-Internal-Token", InternalAuthTestSupport.SECRET).contentType(MediaType.APPLICATION_JSON).content(body));
+		return mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content(body));
 	}
 
 	@Test
-	void 내부_토큰을_보내면_파일별_결과를_200으로_돌려준다() throws Exception {
+	void 파일별_결과를_200으로_돌려준다() throws Exception {
 		UUID a = UUID.randomUUID();
 		UUID b = UUID.randomUUID();
 		given(mediaService.checkAttachability(any())).willReturn(AttachabilityCheckResponse.from(List.of(
