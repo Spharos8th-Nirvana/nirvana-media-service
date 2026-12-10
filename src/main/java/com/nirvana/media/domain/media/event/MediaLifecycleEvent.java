@@ -19,6 +19,7 @@ public record MediaLifecycleEvent(
 ) {
 
 	public static final String MEDIA_ATTACHED = "MediaAttached";
+	public static final String MEDIA_DETACHED = "MediaDetached";
 	public static final int SUPPORTED_SCHEMA_VERSION = 1;
 
 	// ownerType·actorType이 정한 값 밖이면 JSON 읽기에서 실패해 형식 오류가 된다.
@@ -46,6 +47,10 @@ public record MediaLifecycleEvent(
 
 	public boolean isAttached() {
 		return MEDIA_ATTACHED.equals(eventType);
+	}
+
+	public boolean isDetached() {
+		return MEDIA_DETACHED.equals(eventType);
 	}
 
 	// 봉투의 필수값이 있고 읽을 수 있는 버전인지 본다.
