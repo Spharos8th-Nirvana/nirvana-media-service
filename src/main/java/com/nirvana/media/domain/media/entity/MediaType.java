@@ -1,7 +1,8 @@
 package com.nirvana.media.domain.media.entity;
 
-// 파일 종류. 초기 구현은 JPEG·PNG·WebP 이미지만 받으므로 IMAGE만 둔다. 동영상은 초기 범위에서 제외한다. (MED-UPL-03)
+// 파일 종류. IMAGE는 공개 이미지(MED-UPL-03), FILE은 공개 주소가 없는 운영자 가입 증빙 파일(#51)이다.
 public enum MediaType {
 
-	IMAGE
+	IMAGE,
+	FILE
 }

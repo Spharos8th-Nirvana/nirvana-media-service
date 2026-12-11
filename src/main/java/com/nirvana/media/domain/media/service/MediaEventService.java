@@ -93,8 +93,10 @@ public class MediaEventService {
 	}
 
 	// 다건 조회: 이벤트에 든 파일을 한 번의 쿼리로 읽는다. 붙음·빠짐 처리에서 쓴다.
+	// 비공개 파일은 붙이거나 뗄 수 없어 없는 파일로 본다.
 	private Map<UUID, Media> getMediaByUuid(MediaLifecycleEvent event) {
 		return mediaRepository.findAllByUuidIn(event.payload().mediaUuids()).stream()
+			.filter(media -> !media.isPrivateFile())
 			.collect(Collectors.toMap(Media::getUuid, Function.identity()));
 	}
 
