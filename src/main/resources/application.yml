@@ -43,7 +43,7 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,prometheus  # Prometheus 수집용으로 /actuator/prometheus를 연다.
+        include: health,prometheus  # Prometheus 수집용으로 /actuator/prometheus를 연다.
 
 springdoc:
   api-docs:
