@@ -22,9 +22,16 @@ spring:
       enable-auto-commit: false
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
-    producer:  # 처리하지 못한 메시지를 DLT로 보낼 때 쓴다.
+    producer:  # 아웃박스 이벤트와 처리하지 못한 메시지(DLT)를 보낼 때 쓴다.
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all  # 모든 복제본이 받아야 성공으로 본다.
+      properties:
+        enable.idempotence: true  # producer 내부 재시도로 같은 메시지가 두 번 쌓이지 않게 한다.
+        # Kafka가 꺼져 있어도 발송 한 번이 오래 멈추지 않게 한다. 못 보낸 이벤트는 다음 실행에 다시 보낸다.
+        max.block.ms: 2000
+        request.timeout.ms: 3000
+        delivery.timeout.ms: 6000
     listener:
       ack-mode: record  # 메시지 하나를 처리한 뒤 오프셋을 커밋한다.
 
@@ -47,6 +54,13 @@ media:
   lifecycle-dlt-topic: ${MEDIA_LIFECYCLE_DLT_TOPIC:nirvana.dlt.nirvana-media}
   # 앱이 만드는 원본·DLT 토픽의 복제 수. 공용 서버는 3
   kafka-replication-factor: ${KAFKA_REPLICATION_FACTOR:1}
+  outbox:
+    dispatch:
+      # 아웃박스 발송기를 켠다. 끄면 이벤트는 PENDING으로 쌓였다가 켠 뒤에 보내진다. (MED-INT-02)
+      enabled: ${OUTBOX_DISPATCH_ENABLED:true}
+    topics:
+      # OperatorDocumentRegistered·OperatorDocumentRegistrationFailed를 보내는 토픽. Auth가 받는다.
+      operator-document-registration-result: ${OPERATOR_DOCUMENT_RESULT_TOPIC:nirvana.media.operator-document-registration-result}
 ---
 spring:
   config:
