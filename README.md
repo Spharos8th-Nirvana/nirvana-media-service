@@ -231,7 +231,7 @@ com.nirvana.media
   ```
 
 - 파일들을 한 번의 쿼리로 읽고, 요청 순서대로 파일마다 아래 순서로 확인합니다. 처음 걸린 이유를 `reason`에 넣습니다.
-  1. 없거나 삭제됨: `MEDIA_NOT_FOUND`
+  1. 없거나 삭제됨, 비공개 파일(`FILE`): `MEDIA_NOT_FOUND`
   2. `userUuid`가 올린 파일이 아님: `MEDIA_NOT_OWNED`
   3. `ATTACHED`(이미 다른 곳에 연결됨): `MEDIA_ALREADY_ATTACHED`
   4. `TEMP`: 통과
@@ -321,9 +321,9 @@ com.nirvana.media
    2. `processedEvents`에 `eventId`, `eventType`을 기록합니다. 같은 `eventId`가 동시에 처리되면 늦은 쪽은 키 중복으로 롤백되고 조용히 끝납니다.
    3. `mediaUuids`의 파일을 한 번에 읽고 파일마다 `TEMP` → `ATTACHED`로 바꿉니다(MED-ATT-01). 이미 `ATTACHED`면 그대로 둡니다.
    4. 붙일 수 없는 파일은 error 로그(`eventId`, `mediaUuid`, 이유)를 남기고 그 파일만 건너뜁니다. 나머지 파일은 붙입니다(MED-ATT-02).
-      - 없는 파일, 삭제된 파일: `MEDIA_NOT_FOUND`
+      - 없는 파일, 삭제된 파일, 비공개 파일(`FILE`): `MEDIA_NOT_FOUND`
    5. `MediaDetached`면 3번 대신 파일마다 `deleted = true`, `updatedBy` = `actorUuid`로 바꿉니다(MED-DEL-01). 상태(`TEMP`/`ATTACHED`)는 그대로 둡니다.
-      - 없는 파일은 error 로그(`MEDIA_NOT_FOUND`)를 남기고 건너뜁니다. 이미 삭제된 파일은 그대로 둡니다.
+      - 없는 파일, 비공개 파일(`FILE`)은 error 로그(`MEDIA_NOT_FOUND`)를 남기고 건너뜁니다. 이미 삭제된 파일은 그대로 둡니다.
       - S3 파일은 지우지 않습니다. 삭제 표시 7일 뒤 삭제 배치(MED-DEL-03)가 지웁니다.
 4. 그 밖의 오류(DB 장애 등)는 1초부터 2배씩, 최대 60초 간격으로 누적 10분 동안 다시 시도합니다. 그래도 실패하면 DLT로 보내고 error 로그를 남깁니다(MED-NFR-04).
 5. 로그에는 `eventId`, `eventType`, 토픽, 파티션, 오프셋만 남기고 메시지 내용은 남기지 않습니다.
@@ -341,6 +341,53 @@ com.nirvana.media
     | docker exec -i msa-kafka-1 /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server kafka-1:19092 \
       --topic nirvana.media.media-lifecycle --property parse.key=true --property key.separator='|'
   ```
+
+## 운영자 가입 증빙 파일 (Kafka 수신·발행)
+
+사찰 운영자 가입 증빙 파일 정보를 Auth에게 받아 비공개로 저장하고 결과를 Auth에 보냅니다. (#51)
+S3 업로드는 Next가 `documents/{uuid}.{pdf|jpg|png}`로 하고, 이 서비스는 받은 값만 검증합니다(S3와 대조하지 않음).
+
+| 항목 | 수신 | 발행 |
+| --- | --- | --- |
+| 토픽 | `nirvana.auth.operator-document-registration-requested` (환경변수 `OPERATOR_DOCUMENT_REQUESTED_TOPIC`). Auth 소유라 이 앱이 만들지 않습니다 | `nirvana.media.operator-document-registration-result` (환경변수 `OPERATOR_DOCUMENT_RESULT_TOPIC`) |
+| 이벤트 | `OperatorDocumentRegistrationRequested` | `OperatorDocumentRegistered`, `OperatorDocumentRegistrationFailed` |
+| Kafka 키 | `applicationUuid` (payload와 같아야 함) | `applicationUuid` |
+| 기타 | 소비 그룹·DLT는 `media-lifecycle`과 같습니다 | 같은 트랜잭션에 `outboxEvents`로 기록하고 발송기가 보냅니다(`aggregateType` = `OPERATOR_APPLICATION`) |
+
+수신 payload (봉투는 위 `media-lifecycle`과 같은 팀 공통 봉투):
+
+```json
+{
+  "applicationUuid": "11111111-2222-4333-8444-555555555555",
+  "operatorUuid": "66666666-7777-4888-9999-000000000000",
+  "documents": [
+    { "storageKey": "documents/a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d.pdf", "originalFileName": "사업자등록증.pdf",
+      "mimeType": "application/pdf", "fileSize": 123456 }
+  ]
+}
+```
+
+발행 payload:
+
+```json
+{ "applicationUuid": "…", "operatorUuid": "…", "fileUuids": ["a1b2c3d4-…"] }
+{ "applicationUuid": "…", "operatorUuid": "…", "reasonCode": "INVALID_DOCUMENT" }
+```
+
+처리 규칙:
+
+1. 형식 오류는 DLT로 보냅니다: 값이 없거나 JSON이 아님, 봉투 필수값 없음·`schemaVersion` ≠ 1, `applicationUuid`·`operatorUuid`·`documents` 또는 파일의 네 필드가 없음, 레코드 키가 `applicationUuid`와 다름. 다른 `eventType`은 무시합니다.
+2. `processedEvents`로 같은 `eventId`를 한 번만 처리합니다.
+3. 아래 규칙을 하나라도 어기면 아무것도 저장하지 않고 `OperatorDocumentRegistrationFailed`(`INVALID_DOCUMENT`)를 보냅니다.
+   - `documents` 1~5개, 같은 `storageKey` 중복 불가
+   - `storageKey` = `documents/{소문자 uuid}.{pdf|jpg|png}`, `mimeType`이 확장자와 맞음(`application/pdf`, `image/jpeg`, `image/png`)
+   - `fileSize` 1바이트~10MB, `originalFileName` 1~255자
+4. `storageKey`의 uuid가 남의 파일이거나 다른 경로의 파일과 겹치면 저장하지 않고 `MEDIA_ALREADY_EXISTS`로 실패를 보냅니다.
+5. 통과하면 파일마다 `media` 행을 `mediaType` = `FILE`, `mediaUrl` = NULL, `status` = `ATTACHED`, `createdBy` = `operatorUuid`로 저장하고 `OperatorDocumentRegistered`(`fileUuids`는 요청 순서)를 보냅니다.
+6. 같은 운영자·같은 경로로 이미 저장돼 있으면 다시 저장하지 않고 `OperatorDocumentRegistered`를 다시 보냅니다.
+7. 비공개 파일(`FILE`)은 연결 가능 여부 확인과 `MediaAttached`·`MediaDetached`에서 없는 파일(`MEDIA_NOT_FOUND`)로 봅니다. 파일 정보 저장 API에서 같은 uuid를 보내면 409 `MEDIA_ALREADY_EXISTS`입니다.
+
+- DB: `media.mediaUrl`은 NULL을 허용해야 합니다. 로컬 DB는 `ALTER TABLE media MODIFY mediaUrl VARCHAR(500) NULL;`을 적용합니다.
 
 ## 개발 규칙
 

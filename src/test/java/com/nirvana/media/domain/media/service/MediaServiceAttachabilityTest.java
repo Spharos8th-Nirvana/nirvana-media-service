@@ -77,4 +77,16 @@ class MediaServiceAttachabilityTest {
 		assertThat(r.attachable()).isTrue();
 		assertThat(r.results()).extracting(MediaAttachability::mediaUuid).containsExactly(a, b);
 	}
+
+	@Test
+	void 비공개_파일은_본인_것이어도_없는_파일로_본다() {
+		UUID file = UUID.randomUUID();
+		given(repository.findAllByUuidIn(any())).willReturn(List.of(
+			Media.createPrivateFile(file, "application/pdf", "a.pdf", "documents/" + file + ".pdf", 1L, user)));
+
+		AttachabilityCheckResponse r = service.checkAttachability(new AttachabilityCheckRequest(user, List.of(file)));
+
+		assertThat(r.attachable()).isFalse();
+		assertThat(r.results()).extracting(MediaAttachability::reason).containsExactly("MEDIA_NOT_FOUND");
+	}
 }
