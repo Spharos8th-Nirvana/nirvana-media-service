@@ -54,7 +54,8 @@ public class Media extends BaseAuditEntity {
 	@Column(nullable = false, updatable = false, length = 255)
 	private String originalFileName;
 
-	@Column(nullable = false, updatable = false, length = 500)
+	// 비공개 파일(FILE)은 공개 주소가 없어 null이다.
+	@Column(updatable = false, length = 500)
 	private String mediaUrl;
 
 	@Column(nullable = false, updatable = false, length = 500)
@@ -72,7 +73,7 @@ public class Media extends BaseAuditEntity {
 	private boolean deleted;
 
 	private Media(UUID uuid, MediaType mediaType, String mimeType, String originalFileName, String mediaUrl,
-		String storageKey, long fileSize, UUID uploaderUuid) {
+		String storageKey, long fileSize, MediaStatus status, UUID uploaderUuid) {
 		this.uuid = uuid;
 		this.mediaType = mediaType;
 		this.mimeType = mimeType;
@@ -80,7 +81,7 @@ public class Media extends BaseAuditEntity {
 		this.mediaUrl = mediaUrl;
 		this.storageKey = storageKey;
 		this.fileSize = fileSize;
-		this.status = MediaStatus.TEMP;
+		this.status = status;
 		this.deleted = false;
 		recordCreator(uploaderUuid);
 	}
@@ -89,7 +90,20 @@ public class Media extends BaseAuditEntity {
 	// uploaderUuid는 요청 본문 값이 아니라 인증된 요청자 UUID여야 한다. (MED-UPL-05)
 	public static Media create(UUID uuid, MediaType mediaType, String mimeType, String originalFileName,
 		String mediaUrl, String storageKey, long fileSize, UUID uploaderUuid) {
-		return new Media(uuid, mediaType, mimeType, originalFileName, mediaUrl, storageKey, fileSize, uploaderUuid);
+		return new Media(uuid, mediaType, mimeType, originalFileName, mediaUrl, storageKey, fileSize, MediaStatus.TEMP,
+			uploaderUuid);
+	}
+
+	// 운영자 가입 증빙 파일을 공개 주소 없이 ATTACHED로 저장한다. 소유자는 운영자다. (#51)
+	public static Media createPrivateFile(UUID uuid, String mimeType, String originalFileName, String storageKey,
+		long fileSize, UUID operatorUuid) {
+		return new Media(uuid, MediaType.FILE, mimeType, originalFileName, null, storageKey, fileSize,
+			MediaStatus.ATTACHED, operatorUuid);
+	}
+
+	// 공개 API·연결·붙음/빠짐 이벤트가 다루지 않는 비공개 파일인지 본다.
+	public boolean isPrivateFile() {
+		return mediaType == MediaType.FILE;
 	}
 
 	// 같은 사람이 같은 경로로 저장한, 삭제되지 않은 파일인지 본다. 파일 정보 저장을 다시 보냈는지 가릴 때 쓴다.
@@ -111,8 +125,9 @@ public class Media extends BaseAuditEntity {
 	}
 
 	// 글·사찰에 붙일 수 있는지 확인해 실패 이유를 돌려준다. 붙일 수 있으면 빈 값이다. (MED-GET-04)
+	// 비공개 파일은 있다는 것도 알리지 않으려고 없는 파일과 같게 본다.
 	public Optional<ErrorCode> findAttachFailure(UUID userUuid) {
-		if (deleted) {
+		if (deleted || isPrivateFile()) {
 			return Optional.of(ErrorCode.MEDIA_NOT_FOUND);
 		}
 		if (!Objects.equals(getCreatedBy(), userUuid)) {

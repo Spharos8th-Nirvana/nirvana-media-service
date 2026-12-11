@@ -161,4 +161,13 @@ class MediaServiceRegisterTest {
 			.extracting(exception -> ((BusinessException)exception).getErrorCode())
 			.isEqualTo(ErrorCode.MEDIA_ALREADY_EXISTS);
 	}
+
+	@Test
+	void 같은_uuid가_비공개_파일이면_본인_것이어도_409다() {
+		UUID uuid = UUID.randomUUID();
+		given(repository.findAllByUuidIn(anyList())).willReturn(List.of(Media.createPrivateFile(uuid,
+			"application/pdf", "a.pdf", "documents/" + uuid + ".pdf", 1L, account.accountId())));
+
+		assertAlreadyExists(new RegisterMediaRequest(List.of(file(uuid, "jpg", "image/jpeg"))));
+	}
 }
