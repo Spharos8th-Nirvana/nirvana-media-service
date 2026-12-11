@@ -39,6 +39,12 @@ eureka:
   client:
     enabled: false   # 로컬에서는 Eureka 없이 실행 (서버는 aws 프로필에서 켠다)
 
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus  # Prometheus 수집용으로 /actuator/prometheus를 연다.
+
 springdoc:
   api-docs:
     enabled: false
