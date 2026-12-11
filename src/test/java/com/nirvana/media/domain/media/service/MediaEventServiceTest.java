@@ -161,4 +161,31 @@ class MediaEventServiceTest {
 		assertThat(deletedMedia.getUpdatedBy()).isEqualTo(uploader);
 		verify(processedEventRepository).saveAndFlush(any());
 	}
+
+	private Media privateFile(UUID uuid) {
+		return Media.createPrivateFile(uuid, "application/pdf", "a.pdf", "documents/" + uuid + ".pdf", 1L, uploader);
+	}
+
+	@Test
+	void 비공개_파일은_Attached로_건드리지_않는다() {
+		UUID uuid = UUID.randomUUID();
+		Media file = privateFile(uuid);
+		given(mediaRepository.findAllByUuidIn(any())).willReturn(List.of(file));
+
+		service.attach(attached(UUID.randomUUID(), List.of(uuid)));
+
+		assertThat(file.getUpdatedBy()).isNull();
+	}
+
+	@Test
+	void 비공개_파일은_Detached로_삭제_표시하지_않는다() {
+		UUID uuid = UUID.randomUUID();
+		Media file = privateFile(uuid);
+		given(mediaRepository.findAllByUuidIn(any())).willReturn(List.of(file));
+
+		service.detach(detached(UUID.randomUUID(), List.of(uuid)));
+
+		assertThat(file.isDeleted()).isFalse();
+		assertThat(file.getUpdatedBy()).isNull();
+	}
 }

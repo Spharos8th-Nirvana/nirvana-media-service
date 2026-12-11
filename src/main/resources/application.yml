@@ -50,6 +50,8 @@ media:
   cdn-base-url: ${MEDIA_CDN_BASE_URL:https://cdn.nirvana.com/}
   # 도메인 서비스가 MediaAttached·MediaDetached를 보내는 토픽. 이름 규칙 nirvana.{도메인}.{...} (MED-INT-02)
   lifecycle-topic: ${MEDIA_LIFECYCLE_TOPIC:nirvana.media.media-lifecycle}
+  # Auth가 운영자 가입 증빙 파일 등록 요청을 보내는 토픽. Auth 소유라 미디어가 만들지 않는다. (#51)
+  operator-document-requested-topic: ${OPERATOR_DOCUMENT_REQUESTED_TOPIC:nirvana.auth.operator-document-registration-requested}
   # 처리하지 못한 메시지를 보내는 DLT. 이름 규칙 nirvana.dlt.{소비 그룹} (MED-NFR-04)
   lifecycle-dlt-topic: ${MEDIA_LIFECYCLE_DLT_TOPIC:nirvana.dlt.nirvana-media}
   # 앱이 만드는 원본·DLT 토픽의 복제 수. 공용 서버는 3
