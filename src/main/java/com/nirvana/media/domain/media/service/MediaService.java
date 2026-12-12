@@ -12,6 +12,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.nirvana.media.domain.media.dto.AdminMediaInfoResponse;
 import com.nirvana.media.domain.media.dto.AttachabilityCheckRequest;
 import com.nirvana.media.domain.media.dto.AttachabilityCheckResponse;
 import com.nirvana.media.domain.media.dto.AttachabilityCheckResponse.MediaAttachability;
@@ -104,6 +105,14 @@ public class MediaService {
 		return media.findAttachFailure(userUuid)
 			.map(reason -> MediaAttachability.fail(mediaUuid, reason))
 			.orElseGet(() -> MediaAttachability.pass(mediaUuid));
+	}
+
+	// 단건 조회: 관리자 화면에서 파일 정보와 storageKey를 읽는다. 없거나 삭제 표시면 MEDIA_NOT_FOUND다. (MED-GET-02)
+	@Transactional(readOnly = true)
+	public AdminMediaInfoResponse getAdminMediaInfo(UUID mediaUuid) {
+		Media media = mediaRepository.findByUuidAndDeletedFalse(mediaUuid)
+			.orElseThrow(() -> new BusinessException(ErrorCode.MEDIA_NOT_FOUND));
+		return AdminMediaInfoResponse.from(media);
 	}
 
 	// 다건 조회: 파일 정보 저장과 연결 가능 여부 확인에서 쓴다. 파일마다 쿼리하지 않으려고 한 번에 읽는다.

@@ -153,6 +153,7 @@ com.nirvana.media
 | 메서드 | 경로 | 권한 | 성공 | 요구사항 |
 | --- | --- | --- | --- | --- |
 | `POST` | `/api/v1/media` | 로그인한 모든 계정 (ADMIN은 공지 이미지) | 201 | MED-UPL-01 ~ MED-UPL-05 |
+| `GET` | `/api/v1/admin/media/{mediaUuid}` | ADMIN | 200 | MED-GET-02 |
 | `POST` | `/internal/v1/media/attachability-checks` | 내부 서비스 | 200 | MED-GET-04, MED-GET-05, MED-INT-01 |
 
 ### 파일 정보 저장
@@ -214,6 +215,38 @@ com.nirvana.media
 | 설정 키 | 의미 | 기본값 |
 | --- | --- | --- |
 | `media.cdn-base-url` | 공개 이미지 주소의 앞부분(끝의 `/` 포함). 환경변수 `MEDIA_CDN_BASE_URL` | `https://cdn.nirvana.com/` (local도 같음) |
+
+### 관리자 파일 정보 조회
+
+- 관리자 화면이 운영자 가입 증빙 파일(`FILE`) 등을 볼 때 부릅니다. 관리자 Next 서버가 응답의 `storageKey`로 S3 보기 URL을 서명합니다. 이 서비스는 S3에 접근하지 않습니다.
+- 헤더: `X-User-Id`, `X-Account-Type`(`ADMIN`). Gateway가 넣어 줍니다.
+- `IMAGE`·`FILE` 모두 조회합니다. `FILE`은 공개 주소가 없어 `mediaUrl`이 `null`입니다.
+- 응답(200):
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "mediaUuid": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+      "mediaType": "FILE",
+      "mimeType": "application/pdf",
+      "originalFileName": "사업자등록증.pdf",
+      "fileSize": 204800,
+      "storageKey": "documents/a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d.pdf",
+      "mediaUrl": null,
+      "status": "ATTACHED",
+      "createdBy": "6f1c2d3e-4b5a-4c6d-8e7f-9a0b1c2d3e4f",
+      "createdAt": "2026-12-12T01:02:03"
+    },
+    "error": null
+  }
+  ```
+
+- 오류
+  - `mediaUuid` 형식 오류 400 `INVALID_REQUEST`
+  - 인증 헤더 없음 401 `UNAUTHORIZED`, 내부 시크릿 없음·불일치 401 `INVALID_INTERNAL_TOKEN`
+  - ADMIN이 아님 403 `FORBIDDEN`
+  - 없거나 삭제 표시된 파일 404 `MEDIA_NOT_FOUND`
 
 ## 내부 API
 
